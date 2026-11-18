@@ -14,21 +14,21 @@ notebook's **Output** tab when the run finishes (or after **Save Version**).
 **Before running**
 
 1. Settings: **Accelerator: GPU T4 x2** (or P100) and **Internet: on** (needs a phone-verified account).
-2. Model file, either:
-   - **Recommended:** upload your `.gguf` as a private Kaggle Dataset, attach it with **Add Input**, and set
-     `MODEL_PATH` below. This guarantees the same weights as your local runs (checked by `MODEL_SHA256`).
-   - or set `MODEL_URL` to a direct download link (for example a Hugging Face `.../resolve/main/<file>.gguf` link).
-3. Edit the settings cell, then **Run All**.
+2. Upload one private Kaggle Dataset holding **`rmapllm_code.zip`** (the pipeline; Kaggle unpacks it) and
+   your **`.gguf` model file**, and attach it with **Add Input**. The notebook finds both by itself and
+   checks the model's fingerprint (`MODEL_SHA256`), so the weights match your local runs.
+   No GitHub access is needed. Without the code zip it clones `REPO`; without a `.gguf` it downloads `MODEL_URL`.
+3. Edit the settings cell if needed, then **Run All**.
 
 A session can run at most 12 hours. Runs are resumable: to continue an unfinished run in a new
 session, attach the previous version's output as an input and set `RESUME_FROM`.
 """),
 (CODE, """# ---------- settings ----------
-REPO = "https://github.com/Ishrell/RMapLLM.git"
+REPO = "https://github.com/Ishrell/RMapLLM.git"   # used only if no code is attached
 LLAMA_BUILD = "b12445"          # same llama.cpp build as the laptop runs
 
-MODEL_PATH = ""                 # e.g. "/kaggle/input/gemma-4-e4b-q4-0/gemma-4-E4B_q4_0-it.gguf"
-MODEL_URL = ""                  # used only if MODEL_PATH is empty
+MODEL_PATH = ""                 # "" = use the .gguf found in the attached inputs
+MODEL_URL = ""                  # used only if no .gguf is attached and MODEL_PATH is empty
 MODEL_SHA256 = "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"  # laptop's Gemma 4 E4B Q4_0; "" to skip
 MODEL_NAME = "gemma-4-E4B-q4"   # label stored in every results row
 
@@ -46,13 +46,24 @@ OUT = f"results/{MODEL_NAME}-{'thinking' if THINKING else 'nothinking'}-kaggle.j
 (CODE, """import subprocess
 print(subprocess.run(["nvidia-smi"], capture_output=True, text=True).stdout)
 """),
-(MD, "## 1. Get the pipeline"),
-(CODE, """import os, subprocess
+(MD, "## 1. Get the pipeline (attached code first, GitHub otherwise)"),
+(CODE, """import glob, os, shutil, subprocess, zipfile
 os.chdir("/kaggle/working")
 if not os.path.isdir("RMapLLM"):
-    subprocess.run(["git", "clone", "--depth", "1", REPO], check=True)
+    found = glob.glob("/kaggle/input/**/relmap/evaluate.py", recursive=True)
+    zips = glob.glob("/kaggle/input/**/rmapllm_code*.zip", recursive=True)
+    if found:
+        src = os.path.dirname(os.path.dirname(found[0]))
+        shutil.copytree(src, "RMapLLM")
+        print("using attached code from", src)
+    elif zips:
+        zipfile.ZipFile(zips[0]).extractall("RMapLLM")
+        print("using attached code from", zips[0])
+    else:
+        subprocess.run(["git", "clone", "--depth", "1", REPO, "RMapLLM"], check=True)
+        print("using code from", REPO)
 os.chdir("/kaggle/working/RMapLLM")
-subprocess.run(["git", "log", "-1", "--oneline"], check=True)
+assert os.path.exists("relmap/evaluate.py") and os.path.exists("data/questions.jsonl"), "pipeline files missing"
 if RESUME_FROM:
     os.makedirs("results", exist_ok=True)
     subprocess.run(["cp", RESUME_FROM, OUT], check=True)
@@ -103,11 +114,16 @@ if not sees_gpu(SERVER):
 print("using", SERVER)
 """),
 (MD, "## 3. Get the model and check it is the expected file"),
-(CODE, """import hashlib, os, urllib.request
+(CODE, """import glob, hashlib, os, urllib.request
+attached = glob.glob("/kaggle/input/**/*.gguf", recursive=True)
 if MODEL_PATH:
     MODEL = MODEL_PATH
+elif attached:
+    MODEL = attached[0]
+    if len(attached) > 1:
+        print("several .gguf files attached; using", MODEL, "(set MODEL_PATH to choose)")
 else:
-    assert MODEL_URL, "set MODEL_PATH or MODEL_URL in the settings cell"
+    assert MODEL_URL, "attach a .gguf file, or set MODEL_PATH or MODEL_URL in the settings cell"
     MODEL = "/kaggle/model.gguf"
     if not os.path.exists(MODEL):
         print("downloading model...")
