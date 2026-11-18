@@ -483,14 +483,14 @@ These tables complete the development-set results from the final run (all 122 qu
 
 | Condition | Accuracy | 95% CI | Questions | Finished-reply accuracy | Twin stability (22 pairs) |
 | --- | --- | --- | --- | --- | --- |
-| direct | 21.3% | 13.6 to 29.4 | 122 | 21.3% | 82% |
-| cot | 43.4% | 33.6 to 52.8 | 122 | 45.3% | 77% |
+| direct | 21.3% | 13.7 to 29.4 | 122 | 21.3% | 82% |
+| cot | 43.4% | 33.6 to 53.4 | 122 | 45.3% | 77% |
 | cot\_brief | 25.4% | 17.5 to 33.9 | 122 | 25.4% | 73% |
-| restate | 29.5% | 21.0 to 38.1 | 122 | 29.5% | 77% |
+| restate | 29.5% | 21.2 to 38.9 | 122 | 29.5% | 77% |
 | extract\_llm | 7.4% | 2.6 to 12.9 | 122 | 7.4% | 86% |
-| extract\_compare | 19.7% | 12.5 to 27.1 | 122 | 19.8% | 64% |
+| extract\_compare | 19.7% | 12.9 to 27.1 | 122 | 19.8% | 64% |
 | extract\_code | 43.4% | 34.7 to 52.4 | 122 | 43.4% | 45% |
-| gold\_llm | 45.9% | 37.7 to 54.4 | 122 | 45.9% | 41% |
+| gold\_llm | 45.9% | 37.2 to 54.5 | 122 | 45.9% | 41% |
 | gold\_cot | 70.5% | 62.6 to 78.2 | 122 | 79.6% | 55% |
 
 All paired comparisons (first minus second, percentage points):

@@ -44,6 +44,7 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from . import graphs
@@ -123,7 +124,7 @@ def prompt_id(cond):
 
 
 def call_openai(base_url, model, text, max_tokens, opts):
-    """One chat-completions request. Returns (reply text, output tokens, finish reason, had_hidden_thinking)."""
+    """One chat-completions request. Returns (reply text, output tokens, finish reason, hidden thinking text or "")."""
     body = {"model": model, "messages": [{"role": "user", "content": text}], opts.token_param: max_tokens}
     if opts.temperature is not None:
         body["temperature"] = opts.temperature
@@ -148,7 +149,9 @@ def call_openai(base_url, model, text, max_tokens, opts):
     content = msg.get("content") or ""
     if isinstance(content, list):  # some servers return a list of content parts
         content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
-    hidden = bool(msg.get("reasoning_content") or msg.get("reasoning"))
+    hidden = msg.get("reasoning_content") or msg.get("reasoning") or ""
+    if not isinstance(hidden, str):
+        hidden = json.dumps(hidden)
     return content, (out.get("usage") or {}).get("completion_tokens"), choice.get("finish_reason"), hidden
 
 
@@ -366,15 +369,22 @@ def run(args):
             print(f"warning: {out} already holds '{cond}' rows from a different prompt wording "
                   f"({', '.join(sorted(str(s) for s in stored))}); those questions are skipped, not rerun. "
                   f"Use a new --out file to rerun with the current wording.")
-    with out.open("a", encoding="utf-8") as f:
-        for i, q in enumerate(qs, 1):
-            for cond in conds:
-                if (q["id"], cond) in done:
-                    continue
-                for r in ask(q, cond, args):
+    tasks = [(q, cond) for q in qs for cond in conds if (q["id"], cond) not in done]
+    print(f"{len(tasks)} requests to send ({len(done)} already in {out}), {args.workers} at a time")
+    # Requests may finish out of order when several run at once; the report sorts rows by
+    # question, so results do not depend on the order they were written in.
+    with out.open("a", encoding="utf-8") as f, ThreadPoolExecutor(max_workers=args.workers) as pool:
+        futures = [pool.submit(ask, q, cond, args) for q, cond in tasks]
+        try:
+            for n, fut in enumerate(as_completed(futures), 1):
+                for r in fut.result():
                     f.write(json.dumps(r) + "\n")
                 f.flush()
-            print(f"\r{i}/{len(qs)} questions", end="", flush=True)
+                print(f"\r{n}/{len(tasks)} requests", end="", flush=True)
+        except BaseException:
+            # Keep everything already written; a rerun of the same command resumes from here.
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     print(f"\nresults in {out}")
     report(out)
 
@@ -387,7 +397,7 @@ def ask(q, cond, args):
     qq = shuffled(q) if cond.endswith("_shuf") else q
     if args.model == "mock":
         raw, tokens, finish = call_mock(qq, cond, _mock_rng)
-        hidden = False
+        hidden = ""
     else:
         raw, tokens, finish, hidden = call_openai(args.base_url, args.model, prompt(qq, cond), cap_for(cond, args), args)
     text = strip_thinking(raw)
@@ -399,7 +409,10 @@ def ask(q, cond, args):
     if raw != text:
         meta["thinking_removed"] = True
     if hidden:
+        # Reasoning the server returned separately from the reply: kept for inspection, never scored.
         meta["hidden_thinking"] = True
+        meta["thinking_words"] = len(hidden.split())
+        meta["thinking"] = hidden
     return [{**r, **meta} for r in evaluate_question(qq, cond, text)]
 
 
@@ -463,7 +476,7 @@ def rescore(path):
         qq = shuffled(q) if r["raw_condition"].endswith("_shuf") else q
         keep = {k: v for k, v in r.items() if k in (
             "raw_condition", "output_tokens", "output_words", "cut_off", "empty_reply", "response", "prompt_id",
-            "model", "settings", "thinking_removed", "hidden_thinking")}
+            "model", "settings", "thinking_removed", "hidden_thinking", "thinking_words", "thinking")}
         for new in evaluate_question(qq, r["raw_condition"], r["response"]):
             changed[new["condition"]] += new["pred"] != old_pred.get((new["id"], new["condition"]))
             out.append({**new, **keep})
@@ -496,17 +509,48 @@ def grouped(rows, value):
     return out
 
 
-def report(path):
-    rows = load(path)
+def by_condition(rows):
+    """{condition: {question id: row}}, plus the derived hybrid condition."""
     by = defaultdict(dict)
-    for r in rows:
+    # Sorted by question id (stable, so each condition keeps one row per question), because the
+    # bootstrap depends on row order and parallel runs write rows in completion order.
+    for r in sorted(rows, key=lambda r: r["id"]):
         by[r["condition"]][r["id"]] = r
     # hybrid: code's answer when it found exactly one match, otherwise the step-by-step answer.
-    # sorted: the bootstrap below depends on row order, so it must not vary between runs
+    # sorted: the bootstrap depends on row order, so it must not vary between runs
     for i in sorted(set(by.get("extract_code", {})) & set(by.get("cot", {}))):
         code = by["extract_code"][i]
         pick = code if code["pred"] is not None else by["cot"][i]
         by["hybrid"][i] = {**pick, "condition": "hybrid", "from_code": pick is code}
+    return by
+
+
+def compare(path_a, path_b):
+    """Two results files (two models, or one model under two settings), prompt by prompt,
+    on the questions both files contain. Differences are A minus B, paired."""
+    a, b = by_condition(load(path_a)), by_condition(load(path_b))
+    pct = lambda xs: sum(xs) / len(xs)
+    print(f"A = {path_a}\nB = {path_b}\n")
+    print(f"{'condition':15s} {'n':>4s} {'A':>7s} {'B':>7s} {'A - B':>7s} {'95% CI':>18s} {'only A':>7s} {'only B':>7s}")
+    for c in [c for c in ORDER if c in a and c in b]:
+        ids = sorted(set(a[c]) & set(b[c]))
+        if not ids:
+            continue
+        diffs = [{"group": a[c][i]["group"], "d": a[c][i]["correct"] - b[c][i]["correct"]} for i in ids]
+        lo, hi = ci(grouped(diffs, lambda r: r["d"]))
+        print(f"{c:15s} {len(ids):4d} {pct([a[c][i]['correct'] for i in ids]):7.1%} "
+              f"{pct([b[c][i]['correct'] for i in ids]):7.1%} {pct([r['d'] for r in diffs]):+7.1%} "
+              f"{f'[{lo:+.1%}, {hi:+.1%}]':>18s} {sum(r['d'] == 1 for r in diffs):7d} {sum(r['d'] == -1 for r in diffs):7d}")
+    for name, by in (("A", a), ("B", b)):
+        mp = [r["mapping_right"] for r in by.get("map_llm", {}).values() if r.get("mapping_right") is not None]
+        if mp:
+            print(f"\n{name}: pairing for the true match fully right in {pct(mp):.1%} of {len(mp)} questions", end="")
+    print()
+
+
+def report(path):
+    rows = load(path)
+    by = by_condition(rows)
     order = [c for c in ORDER if c in by]
     pct = lambda xs: sum(xs) / len(xs)
 
@@ -521,6 +565,13 @@ def report(path):
     empty = Counter(r["condition"] for r in rows if r.get("empty_reply"))
     if empty:
         print(f"\nwarning: empty replies (scored wrong): {dict(empty)}. Run `check` on this model.")
+    think = defaultdict(list)
+    for r in rows:
+        if r.get("hidden_thinking"):
+            think[r["condition"]].append(r.get("thinking_words", 0))
+    if think:
+        print("\nhidden thinking (words, mean per reply): " +
+              ", ".join(f"{c} {pct(think[c]):.0f}" for c in order if think.get(c)))
     ids = defaultdict(set)
     for r in rows:
         ids[r["condition"]].add(r.get("prompt_id"))
@@ -673,6 +724,8 @@ def main():
                                            "map,direct_shuf,gold_shuf")
     r.add_argument("--limit", type=int, help="about this many questions (for a quick pilot)")
     r.add_argument("--out")
+    r.add_argument("--workers", type=int, default=1,
+                   help="requests sent at once; match the server's parallel slots (llama.cpp: --parallel N)")
     c = sub.add_parser("check", help="try a new model on a few questions before a full run")
     model_args(c)
     c.add_argument("--n", type=int, default=4)
@@ -680,12 +733,17 @@ def main():
     p.add_argument("path")
     s = sub.add_parser("rescore", help="re-parse stored replies with the current parsers")
     s.add_argument("path")
+    cp = sub.add_parser("compare", help="compare two results files on the questions they share")
+    cp.add_argument("a")
+    cp.add_argument("b")
     args = ap.parse_args()
     {"run": run, "check": check}.get(args.cmd, lambda a: None)(args)
     if args.cmd == "report":
         report(args.path)
     elif args.cmd == "rescore":
         rescore(args.path)
+    elif args.cmd == "compare":
+        compare(args.a, args.b)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,182 @@
+"""Writes kaggle/rmapllm_kaggle.ipynb. Edit the cells here, then run:  python kaggle/make_notebook.py"""
+import json
+from pathlib import Path
+
+MD, CODE = "markdown", "code"
+
+cells = [
+(MD, """# RMapLLM on Kaggle
+
+Runs the RMapLLM evaluation on a Kaggle GPU with a local llama.cpp server, sending several
+requests at once. Results are written to `/kaggle/working/RMapLLM/results/` and appear in the
+notebook's **Output** tab when the run finishes (or after **Save Version**).
+
+**Before running**
+
+1. Settings: **Accelerator: GPU T4 x2** (or P100) and **Internet: on** (needs a phone-verified account).
+2. Model file, either:
+   - **Recommended:** upload your `.gguf` as a private Kaggle Dataset, attach it with **Add Input**, and set
+     `MODEL_PATH` below. This guarantees the same weights as your local runs (checked by `MODEL_SHA256`).
+   - or set `MODEL_URL` to a direct download link (for example a Hugging Face `.../resolve/main/<file>.gguf` link).
+3. Edit the settings cell, then **Run All**.
+
+A session can run at most 12 hours. Runs are resumable: to continue an unfinished run in a new
+session, attach the previous version's output as an input and set `RESUME_FROM`.
+"""),
+(CODE, """# ---------- settings ----------
+REPO = "https://github.com/Ishrell/RMapLLM.git"
+LLAMA_BUILD = "b12445"          # same llama.cpp build as the laptop runs
+
+MODEL_PATH = ""                 # e.g. "/kaggle/input/gemma-4-e4b-q4-0/gemma-4-E4B_q4_0-it.gguf"
+MODEL_URL = ""                  # used only if MODEL_PATH is empty
+MODEL_SHA256 = "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"  # laptop's Gemma 4 E4B Q4_0; "" to skip
+MODEL_NAME = "gemma-4-E4B-q4"   # label stored in every results row
+
+THINKING = True                 # False = thinking off, as in the main results
+WORKERS = 4                     # requests at once = server slots; 4 fits a 16 GB T4 with this model
+SPLIT = "dev"                   # dev only until prompts are frozen
+LIMIT = None                    # e.g. 20 for a quick pilot; None = whole split
+CONDITIONS = "direct,gold,cot,extract,map"   # all: direct,cot,cot_brief,restate,extract,extract_compare,gold,gold_cot,map,direct_shuf,gold_shuf
+RESUME_FROM = ""                # path to a results .jsonl from an earlier session, to continue it
+
+CAP = 6000 if THINKING else None   # thinking needs room: it counts against the reply cap
+SLOT_CTX = 8192                     # context per request slot (prompt + reply)
+OUT = f"results/{MODEL_NAME}-{'thinking' if THINKING else 'nothinking'}-kaggle.jsonl"
+"""),
+(CODE, """import subprocess
+print(subprocess.run(["nvidia-smi"], capture_output=True, text=True).stdout)
+"""),
+(MD, "## 1. Get the pipeline"),
+(CODE, """import os, subprocess
+os.chdir("/kaggle/working")
+if not os.path.isdir("RMapLLM"):
+    subprocess.run(["git", "clone", "--depth", "1", REPO], check=True)
+os.chdir("/kaggle/working/RMapLLM")
+subprocess.run(["git", "log", "-1", "--oneline"], check=True)
+if RESUME_FROM:
+    os.makedirs("results", exist_ok=True)
+    subprocess.run(["cp", RESUME_FROM, OUT], check=True)
+    print("resuming from", RESUME_FROM)
+"""),
+(MD, """## 2. Install llama.cpp
+
+Uses the official Linux CUDA build of the same version as the laptop. If it cannot see the GPU
+(for example a driver too old for CUDA 12.8), it builds the same version from source instead (about 15 to 25 minutes)."""),
+(CODE, """import glob, os, subprocess, urllib.request, tarfile
+
+def fetch(url, dest):
+    if not os.path.exists(dest):
+        print("downloading", url)
+        urllib.request.urlretrieve(url, dest)
+
+base = f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_BUILD}"
+os.makedirs("/kaggle/llama", exist_ok=True)
+for name in (f"llama-{LLAMA_BUILD}-bin-ubuntu-cuda-12.8-x64.tar.gz",
+             f"cudart-llama-{LLAMA_BUILD}-bin-ubuntu-cuda-12.8-x64.tar.gz"):
+    path = f"/kaggle/llama/{name}"
+    fetch(f"{base}/{name}", path)
+    with tarfile.open(path) as t:
+        t.extractall("/kaggle/llama/bin")
+
+servers = glob.glob("/kaggle/llama/bin/**/llama-server", recursive=True)
+SERVER = servers[0] if servers else None
+lib_dirs = sorted({os.path.dirname(p) for p in glob.glob("/kaggle/llama/bin/**/*.so*", recursive=True)})
+ENV = dict(os.environ, LD_LIBRARY_PATH=":".join(lib_dirs + [os.environ.get("LD_LIBRARY_PATH", "")]))
+
+def sees_gpu(server):
+    if not server:
+        return False
+    os.chmod(server, 0o755)
+    out = subprocess.run([server, "--list-devices"], capture_output=True, text=True, env=ENV)
+    print(out.stdout[-800:], out.stderr[-800:])
+    return "CUDA" in out.stdout + out.stderr
+
+if not sees_gpu(SERVER):
+    print("prebuilt binary cannot use the GPU; building from source")
+    subprocess.run(["git", "clone", "--depth", "1", "--branch", LLAMA_BUILD,
+                    "https://github.com/ggml-org/llama.cpp", "/kaggle/llama/src"], check=True)
+    subprocess.run(["cmake", "-S", "/kaggle/llama/src", "-B", "/kaggle/llama/build", "-DGGML_CUDA=ON",
+                    "-DCMAKE_CUDA_ARCHITECTURES=60;75", "-DLLAMA_CURL=OFF"], check=True)
+    subprocess.run(["cmake", "--build", "/kaggle/llama/build", "--target", "llama-server", "-j", str(os.cpu_count())], check=True)
+    SERVER, ENV = "/kaggle/llama/build/bin/llama-server", dict(os.environ)
+    assert sees_gpu(SERVER), "llama-server still does not see a GPU: check the accelerator setting"
+print("using", SERVER)
+"""),
+(MD, "## 3. Get the model and check it is the expected file"),
+(CODE, """import hashlib, os, urllib.request
+if MODEL_PATH:
+    MODEL = MODEL_PATH
+else:
+    assert MODEL_URL, "set MODEL_PATH or MODEL_URL in the settings cell"
+    MODEL = "/kaggle/model.gguf"
+    if not os.path.exists(MODEL):
+        print("downloading model...")
+        urllib.request.urlretrieve(MODEL_URL, MODEL)
+print(MODEL, round(os.path.getsize(MODEL) / 1e9, 2), "GB")
+if MODEL_SHA256:
+    h = hashlib.sha256()
+    with open(MODEL, "rb") as f:
+        for block in iter(lambda: f.read(1 << 24), b""):
+            h.update(block)
+    assert h.hexdigest() == MODEL_SHA256, f"model fingerprint differs: {h.hexdigest()} (set MODEL_SHA256 = '' to accept)"
+    print("model fingerprint matches")
+"""),
+(MD, "## 4. Start the server"),
+(CODE, """import subprocess, time, urllib.request
+cmd = [SERVER, "-m", MODEL, "--host", "127.0.0.1", "--port", "8080", "-ngl", "99",
+       "-c", str(SLOT_CTX * WORKERS), "--parallel", str(WORKERS)]
+if not THINKING:
+    cmd += ["--reasoning", "off"]
+log = open("/kaggle/working/server.log", "w")
+server = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=dict(ENV, CUDA_VISIBLE_DEVICES="0"))
+for _ in range(300):
+    try:
+        if urllib.request.urlopen("http://127.0.0.1:8080/health").status == 200:
+            print("server ready"); break
+    except Exception:
+        time.sleep(2)
+else:
+    print(open("/kaggle/working/server.log").read()[-3000:])
+    raise RuntimeError("server did not start; see the log above")
+"""),
+(MD, "## 5. Check, then run"),
+(CODE, """import json, subprocess
+flags = ["--model", MODEL_NAME, "--base-url", "http://127.0.0.1:8080/v1",
+         "--extra-body", json.dumps({"chat_template_kwargs": {"enable_thinking": THINKING}})]
+if CAP:
+    flags += ["--answer-cap", str(CAP), "--reasoning-cap", str(CAP)]
+subprocess.run(["python", "-m", "relmap.evaluate", "check", *flags, "--n", "2"], check=True)
+"""),
+(CODE, """import subprocess, time
+run = ["python", "-m", "relmap.evaluate", "run", *flags, "--split", SPLIT, "--conditions", CONDITIONS,
+       "--workers", str(WORKERS), "--out", OUT]
+if LIMIT:
+    run += ["--limit", str(LIMIT)]
+start = time.time()
+subprocess.run(run, check=True)
+print(f"finished in {(time.time() - start) / 3600:.2f} hours; results in /kaggle/working/RMapLLM/{OUT}")
+"""),
+(MD, """## 6. Compare and stop
+
+Download the results file from the **Output** tab. To compare with another results file
+(for example the thinking-off run), put both in `results/` and run
+`python -m relmap.evaluate compare <file A> <file B>`."""),
+(CODE, """server.terminate()
+print("server stopped")
+"""),
+]
+
+nb = {
+    "cells": [
+        {"cell_type": kind, "metadata": {}, "source": text.strip("\n").splitlines(keepends=True),
+         **({"execution_count": None, "outputs": []} if kind == CODE else {})}
+        for kind, text in cells
+    ],
+    "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                 "language_info": {"name": "python"},
+                 "kaggle": {"accelerator": "nvidiaTeslaT4", "isInternetEnabled": True, "isGpuEnabled": True}},
+    "nbformat": 4, "nbformat_minor": 5,
+}
+out = Path(__file__).with_name("rmapllm_kaggle.ipynb")
+out.write_text(json.dumps(nb, indent=1), encoding="utf-8")
+print("wrote", out)
