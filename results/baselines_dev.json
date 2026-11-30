@@ -1,0 +1,101 @@
+{
+ "split": "dev",
+ "n": 122,
+ "baselines": {
+  "random": {
+   "accuracy": 0.25,
+   "ci": [
+    0.18032786885245902,
+    0.3360655737704918
+   ],
+   "picked": {}
+  },
+  "always A": {
+   "accuracy": 0.2540983606557377,
+   "ci": [
+    0.1864406779661017,
+    0.3274336283185841
+   ],
+   "picked": {
+    "true_match": 31,
+    "direction_flip": 33,
+    "lexical": 31,
+    "label_swap": 27
+   }
+  },
+  "always B": {
+   "accuracy": 0.2540983606557377,
+   "ci": [
+    0.18253968253968253,
+    0.32786885245901637
+   ],
+   "picked": {
+    "lexical": 35,
+    "true_match": 31,
+    "label_swap": 21,
+    "direction_flip": 35
+   }
+  },
+  "always C": {
+   "accuracy": 0.2459016393442623,
+   "ci": [
+    0.175,
+    0.31746031746031744
+   ],
+   "picked": {
+    "direction_flip": 30,
+    "label_swap": 32,
+    "true_match": 30,
+    "lexical": 30
+   }
+  },
+  "always D": {
+   "accuracy": 0.2459016393442623,
+   "ci": [
+    0.176,
+    0.31666666666666665
+   ],
+   "picked": {
+    "label_swap": 42,
+    "lexical": 26,
+    "direction_flip": 24,
+    "true_match": 30
+   }
+  },
+  "tfidf_most": {
+   "accuracy": 0.0,
+   "ci": [
+    0.0,
+    0.0
+   ],
+   "picked": {
+    "lexical": 122
+   }
+  },
+  "tfidf_least": {
+   "accuracy": 0.28688524590163933,
+   "ci": [
+    0.21367521367521367,
+    0.3652173913043478
+   ],
+   "picked": {
+    "direction_flip": 47,
+    "true_match": 35,
+    "label_swap": 40
+   }
+  },
+  "length": {
+   "accuracy": 0.09836065573770492,
+   "ci": [
+    0.04878048780487805,
+    0.15254237288135594
+   ],
+   "picked": {
+    "lexical": 93,
+    "direction_flip": 10,
+    "true_match": 12,
+    "label_swap": 7
+   }
+  }
+ }
+}

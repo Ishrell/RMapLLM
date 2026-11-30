@@ -2,6 +2,8 @@
 
 Last updated 17 Nov 2026. This file is a copy of the project report; figures are in docs/figures/.
 
+**Update 28 Nov 2026.** The re-read step was added and tested on dev, prompts were frozen, and the 275 test questions were run once. The dev findings hold on test: listing scores 9.8% against 44.4% for step-by-step reasoning, and the hybrid scores 60.0%. Results, including abstention rates per method, are in section 20. Earlier sections are kept as written on 17 Nov.
+
 ## Summary
 
 On Gemma 4 E4B, asking the model to list relationships before answering lowers accuracy to 7.4%, below chance (25%) and 36.1 points below generic step-by-step reasoning (95% CI −46.3 to −26.2).
@@ -581,3 +583,86 @@ python -m relmap.evaluate report results/gemma-4-E4B-q4.jsonl
 **Results row fields.** id, group, split, n\_edges, answer, condition, raw\_condition, pred, correct, picked\_role, picked\_edit, response (the full reply), output\_tokens, output\_words, cut\_off. extract\_llm rows add `extraction` (the parsed lists and their reading scores); extract\_code rows add `n_code_matches` (how many candidates the code matched).
 
 **Next steps,** in order: decide with the team whether the hybrid becomes the main pipeline; run the cheap baselines; add the neutral-name and two-step conditions; try the re-read step for questions where code finds no match; rerun cut-off replies with a higher cap; take the open decisions in section 11 to the team; freeze prompts; run the 275 test questions once; annotate the review sample.
+
+**State on 28 Nov 2026** (added; the 17 Nov state above is kept for the record). The re-read step (`reread` condition, derived `reread_code` and `hybrid_reread`) is in `relmap/evaluate.py` and was run on dev. Prompts are frozen. The three test splits were run once for direct, cot, extract and gold, then re-read on the 133 test questions where code abstained: 1,233 model replies. gold\_cot and the other controls (cot\_brief, restate, extract\_compare, map, shuffled order) were not run on test. Numbers match `results_test_final.txt`; dev re-read numbers match `results_dev_reread.txt`. Backups taken before each run: `results/gemma-4-E4B-q4.before_reread.bak` and `results/gemma-4-E4B-q4.before_test.bak`. A live progress page is `python -m relmap.dashboard results/gemma-4-E4B-q4.jsonl` (http://127.0.0.1:8765).
+
+## 20. Results, round 3: re-read step and the test splits
+
+Added 28 Nov 2026. The hybrid holds up on the held-out test questions; the re-read step's gain on dev mostly does not.
+
+**Re-read step.** When code finds no single match, the model is shown its own lists, told that at least one relationship is probably wrong, reminded how passive-style sentences encode direction ("Y gets supplies from X" means X acts), and asked to write corrected lists without choosing an answer. Code matches again; if it still abstains, the hybrid falls back to step-by-step reasoning. This is `hybrid_reread`. The prompt was written after looking at dev errors.
+
+**Accuracy (%)** on dev and on each test split, run once with frozen prompts. 95% cluster-bootstrap CI for all test questions.
+
+| Method | Dev (122) | Familiar (145) | Held-out shape (60) | Held-out setting (70) | All test (275) | 95% CI, all test |
+| --- | --- | --- | --- | --- | --- | --- |
+| direct | 21.3 | 22.1 | 15.0 | 32.9 | 23.3 | 18.3 to 28.4 |
+| cot | 43.4 | 45.5 | 43.3 | 42.9 | 44.4 | 38.1 to 50.4 |
+| extract\_llm | 7.4 | 11.0 | 8.3 | 8.6 | 9.8 | 6.3 to 13.5 |
+| extract\_code | 43.4 | 40.7 | 41.7 | 40.0 | 40.7 | 35.1 to 46.5 |
+| hybrid | 61.5 | 60.7 | 61.7 | 57.1 | **60.0** | 53.9 to 65.6 |
+| hybrid\_reread | 68.0 | 63.4 | 63.3 | 60.0 | **62.5** | 56.4 to 68.1 |
+| gold\_llm (true relations) | 45.9 | 51.7 | 35.0 | 45.7 | 46.5 | 40.4 to 53.1 |
+| gold\_cot (true relations) | 70.5 | – | – | – | – | dev only |
+
+**No answer (abstention, %)**, scored as wrong. For reread\_code the base is the questions sent to re-read (where extract\_code abstained).
+
+| Method | Dev | Familiar | Held-out shape | Held-out setting | All test |
+| --- | --- | --- | --- | --- | --- |
+| direct | 0.0 (0/122) | 0.0 (0/145) | 0.0 (0/60) | 0.0 (0/70) | 0.0 (0/275) |
+| cot | 4.1 (5/122) | 4.1 (6/145) | 3.3 (2/60) | 5.7 (4/70) | 4.4 (12/275) |
+| extract\_llm | 0.0 (0/122) | 0.0 (0/145) | 1.7 (1/60) | 0.0 (0/70) | 0.4 (1/275) |
+| extract\_code | 48.4 (59/122) | 49.7 (72/145) | 48.3 (29/60) | 45.7 (32/70) | 48.4 (133/275) |
+| reread\_code | 74.6 (44/59) | 73.6 (53/72) | 75.9 (22/29) | 75.0 (24/32) | 74.4 (99/133) |
+| hybrid | 0.8 (1/122) | 1.4 (2/145) | 1.7 (1/60) | 2.9 (2/70) | 1.8 (5/275) |
+| hybrid\_reread | 0.8 (1/122) | 1.4 (2/145) | 1.7 (1/60) | 2.9 (2/70) | 1.8 (5/275) |
+| gold\_llm | 0.0 (0/122) | 0.0 (0/145) | 0.0 (0/60) | 0.0 (0/70) | 0.0 (0/275) |
+| gold\_cot | 11.5 (14/122) | – | – | – | – |
+
+Model-answered conditions almost always answer; their abstentions are replies cut off at the token cap. Code abstains on about half of the questions in every split, mostly because no candidate matches: on test, 111 of 133 abstentions have no match, 17 have several, and 5 lists could not be parsed. After a re-read code still abstains on about three quarters of those (81 no match, 13 several, 5 unparsed on test). The hybrids abstain only when the fallback reasoning reply is also cut off.
+
+**Paired differences** (same questions, 95% CI).
+
+| Comparison | Dev | All test |
+| --- | --- | --- |
+| hybrid\_reread vs hybrid | +6.6 (+2.5 to +11.2); 8 gained, 0 lost | +2.5 (−0.4 to +5.5); 12 gained, 5 lost |
+| hybrid vs cot | +18.0 (+10.1 to +26.5) | +15.6 (+9.7 to +21.9) |
+| hybrid\_reread vs cot | +24.6 (+16.0 to +33.9) | +18.2 (+11.7 to +24.8) |
+| extract\_llm vs cot | −36.1 (−46.3 to −26.2) | −34.5 (−40.9 to −28.2); 6 vs 101 |
+| gold\_llm vs extract\_code | +2.5 (−11.1 to +15.3) | +5.8 (−1.8 to +13.5) |
+| hybrid\_reread vs gold\_cot | −2.5 (−13.3 to +9.0) | not run |
+
+**Who answers in hybrid\_reread.**
+
+| Answered by | Dev | All test |
+| --- | --- | --- |
+| code (first try) | 63 questions, 84.1% right | 142 questions, 78.9% right |
+| code after re-read | 15 questions, 93.3% right | 34 questions, 73.5% right |
+| step-by-step fallback | 44 questions, 36.4% right | 99 questions, 35.4% right |
+
+Reading F1 on the re-read questions rose from 77.5% to 86.5% on dev and from 77.3% to 84.4% on test. The re-read improves the lists on test as on dev, but the matches it produces are less often right, so its dev gain was partly fitted to dev errors.
+
+**Cost** (estimated prompt plus reply tokens per question; prompt tokens estimated at 3.46 characters per token, because only reply tokens are recorded).
+
+| Method | Dev tokens | Dev correct / 1k tokens | Test tokens | Test correct / 1k tokens | Requests / question |
+| --- | --- | --- | --- | --- | --- |
+| hybrid | 1,673 | 0.37 | 1,825 | 0.33 | 1.48 |
+| hybrid\_reread | 1,892 | 0.36 | 2,002 | 0.31 | 1.84 |
+
+**Reading.** The hybrid is the main result and it generalises: 57% to 62% on every test split, including graph shapes and settings never seen in dev, and 15.6 points above step-by-step reasoning. Listing before answering stays far below reasoning on test. Re-read is a small, uncertain improvement (+2.5 points, interval touching zero) at about 180 extra tokens per question; plain hybrid is slightly more efficient. Full output: `results_test_final.txt`.
+
+**Significance: hybrid vs step-by-step reasoning** (added 28 Nov 2026). McNemar exact test on the questions only one method got right, and a permutation test that flips each paraphrase group's difference so reworded twins stay together (20,000 draws, seed 0). Full table: `results_significance.txt`.
+
+| Split | Comparison | Accuracy | Only first right / only second right | McNemar p | Permutation p |
+| --- | --- | --- | --- | --- | --- |
+| dev | hybrid vs cot | 61.5 vs 43.4 | 27 / 5 | 0.0001 | 0.0002 |
+| dev | hybrid\_reread vs cot | 68.0 vs 43.4 | 35 / 5 | <0.0001 | <0.0001 |
+| dev | hybrid\_reread vs hybrid | 68.0 vs 61.5 | 8 / 0 | 0.008 | 0.008 |
+| test familiar | hybrid vs cot | 60.7 vs 45.5 | 29 / 7 | 0.0003 | 0.0004 |
+| test held-out shape | hybrid vs cot | 61.7 vs 43.3 | 14 / 3 | 0.013 | 0.018 |
+| test held-out setting | hybrid vs cot | 57.1 vs 42.9 | 14 / 4 | 0.031 | 0.032 |
+| test (all) | hybrid vs cot | 60.0 vs 44.4 | 57 / 14 | <0.0001 | <0.0001 |
+| test (all) | hybrid\_reread vs cot | 62.5 vs 44.4 | 69 / 19 | <0.0001 | <0.0001 |
+| test (all) | hybrid\_reread vs hybrid | 62.5 vs 60.0 | 12 / 5 | 0.14 | 0.14 |
+
+The hybrid's advantage over step-by-step reasoning is significant on dev, on all test questions, and on each test split separately. The re-read gain is significant on dev only; on test it is not (p = 0.14 overall, p ≥ 0.38 on each split).

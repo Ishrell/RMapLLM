@@ -23,8 +23,15 @@ Conditions (one model call each, same question, same relation-type list):
   direct_shuf, gold_shuf
            direct and gold with the candidates moved two places (A->C, B->D, ...)
                                                                          -> "direct_shuf", "gold_llm_shuf"
+  reread   second request, only where extract_code found no single match: the model sees the stories
+           and its own extract lists, rewrites the lists, and code matches again  -> "reread_code"
+           (needs the extract rows already in the results file)
+  lists_cot  second request, only where extract_code found no single match: the gold_cot prompt, but
+           showing the model's own extract lists instead of the true relationships  -> "lists_cot"
 Derived in the report, no model calls:
   hybrid   extract_code's answer when code finds exactly one match, otherwise cot's answer
+  hybrid_reread  extract_code, else reread_code, else cot
+  hybrid_lists   extract_code, else lists_cot (step-by-step over the model's own lists), else cot
 
 cot, restate and extract share one free-text output format and one token cap, so
 they differ only in what the model is asked to write before answering.
@@ -79,10 +86,24 @@ ENDINGS = {
 }
 ENDINGS["direct_shuf"] = ENDINGS["direct"]
 ENDINGS["gold_shuf"] = ENDINGS["gold"]
+# Second request, sent only when code could not match the model's extract lists (none or several
+# candidates fit). The model sees the stories and its own lists and rewrites the lists; code matches again.
+REREAD = ("When these lists are matched by code, they do not single out exactly one candidate, so at least "
+          "one relationship in them is probably wrong. Check every relationship against the sentence it comes "
+          "from. Watch the direction: in a sentence such as \"Y gets supplies from X\", \"Y reports to X\" or "
+          "\"Y is trained by X\", X is the one acting, so the relationship is (X, TYPE, Y). Also check that each "
+          "type is right and that no relationship is missing or extra. Then write the corrected lists, one per "
+          "line as (head, TYPE, tail), under the headings Source, A, B, C and D. Do not choose an answer.")
+ENDINGS["reread"] = REREAD
+# Second request where code abstained: step-by-step reasoning over the model's own lists, worded
+# exactly like gold_cot so the two differ only in whose relationships are shown.
+ENDINGS["lists_cot"] = ENDINGS["gold_cot"]
 REASONING_CAP = 3000  # same output budget for every condition that writes before answering
-RESULT_NAME = {"gold": "gold_llm", "extract": "extract_llm", "map": "map_llm", "gold_shuf": "gold_llm_shuf"}
+RESULT_NAME = {"gold": "gold_llm", "extract": "extract_llm", "map": "map_llm", "gold_shuf": "gold_llm_shuf",
+               "reread": "reread_code"}
 ORDER = ["direct", "cot", "cot_brief", "restate", "extract_llm", "extract_compare", "extract_code",
-         "hybrid", "map_llm", "map_code", "gold_llm", "gold_cot", "direct_shuf", "gold_llm_shuf"]
+         "hybrid", "reread_code", "hybrid_reread", "lists_cot", "hybrid_lists","map_llm", "map_code", "gold_llm", "gold_cot",
+         "direct_shuf", "gold_llm_shuf"]
 SHIFT = 2  # how far the _shuf conditions move every candidate
 
 
@@ -94,7 +115,7 @@ def shuffled(q):
     return {**q, "candidates": cands, "answer": answer}
 
 
-def prompt(q, cond):
+def prompt(q, cond, lists=None):
     if cond.startswith("gold"):
         show = lambda s: "; ".join(f"({h}, {r}, {t})" for h, r, t in s["triples"])
         head = "Source relationships"
@@ -102,8 +123,38 @@ def prompt(q, cond):
         show = lambda s: s["text"]
         head = "Source story"
     cands = "\n".join(f"{c['label']}. {show(c)}" for c in q["candidates"])
+    if cond == "lists_cot":
+        return (f"{RULE}\n\n{TYPES}\n\n{lists}\n\n"
+                f"Exactly one candidate is analogous to the source. {ENDINGS[cond]}")
+    if cond == "reread":
+        return (f"{RULE}\n\n{TYPES}\n\n{head}:\n{show(q['source'])}\n\nCandidates:\n{cands}\n\n"
+                f"Earlier you listed the relationships in these stories as follows.\n\n{lists}\n\n{REREAD}")
     return (f"{RULE}\n\n{TYPES}\n\n{head}:\n{show(q['source'])}\n\nCandidates:\n{cands}\n\n"
             f"Exactly one candidate is analogous to the source. {ENDINGS[cond]}")
+
+
+def format_lists(stories):
+    """Parsed extract lists written back out under their headings, for the reread prompt."""
+    return "\n\n".join(f"{'Source' if k == 'source' else k}:\n" + "\n".join(f"({h}, {r}, {t})" for h, r, t in v)
+                       for k, v in stories.items())
+
+
+def earlier_lists(extract_response):
+    """The lists from a stored extract reply: re-formatted if they parse, else the reply minus its answer line."""
+    stories = parse_extraction(extract_response)
+    if stories:
+        return format_lists(stories)
+    return re.split(r"\n\W*Answer\b", extract_response)[0].strip()
+
+
+def lists_as_relationships(extract_response):
+    """The model's extract lists in the gold prompt's layout (lists_cot). Unparsed lists are shown as written."""
+    stories = parse_extraction(extract_response)
+    if not stories:
+        return "Relationships:\n" + re.split(r"\n\W*Answer\b", extract_response)[0].strip()
+    show = lambda ts: "; ".join(f"({h}, {r}, {t})" for h, r, t in ts) or "(none listed)"
+    cands = "\n".join(f"{k}. {show(stories.get(k, []))}" for k in LETTERS)
+    return f"Source relationships:\n{show(stories['source'])}\n\nCandidates:\n{cands}"
 
 
 # ---------- model clients ----------
@@ -178,7 +229,7 @@ def call_mock(q, cond, rng):
             m = q["gold_mappings"][0] if c["label"] == q["answer"] else dict(zip(q["source"]["entities"], c["entities"]))
             blocks.append(f"{c['label']}:\n" + "\n".join(f"{s} = {t}" for s, t in m.items()))
         return "\n\n".join(blocks) + f"\n\n{guess}", None, "stop"
-    if cond != "extract":
+    if cond not in ("extract", "reread"):
         return guess, None, "stop"
     stories = [("Source", q["source"])] + [(c["label"], c) for c in q["candidates"]]
     blocks = [f"{tag}:\n" + "\n".join(f"({h}, {r}, {t})" for h, r, t in parse(s["domain"], s["text"]))
@@ -322,6 +373,12 @@ def evaluate_question(q, cond, text):
         return {**base, "condition": name, "pred": pred, "correct": pred == q["answer"],
                 "picked_role": roles.get(pred), "picked_edit": edits.get(pred), **extra}
 
+    if cond == "reread":
+        stories = parse_extraction(text)
+        if stories is None:
+            return [row("reread_code", None, parse_failed=True)]
+        pred, n_hits = code_match(stories)
+        return [row("reread_code", pred, n_code_matches=n_hits, extraction=score_extraction(q, stories))]
     rows = [row(RESULT_NAME.get(cond, cond), parse_letter(text))]
     if cond == "extract":
         stories = parse_extraction(text)
@@ -369,12 +426,27 @@ def run(args):
             print(f"warning: {out} already holds '{cond}' rows from a different prompt wording "
                   f"({', '.join(sorted(str(s) for s in stored))}); those questions are skipped, not rerun. "
                   f"Use a new --out file to rerun with the current wording.")
-    tasks = [(q, cond) for q in qs for cond in conds if (q["id"], cond) not in done]
+    # reread and lists_cot are second requests, only for questions where code could not match the
+    # stored extract lists; each gets those lists in its own layout.
+    lists = {}
+    second = {"reread": earlier_lists, "lists_cot": lists_as_relationships}
+    if any(c in second for c in conds):
+        ex = {r["id"]: r for r in old if r["raw_condition"] == "extract" and r["condition"] == "extract_llm"}
+        code = {r["id"]: r for r in old if r["condition"] == "extract_code"}
+        for c in conds:
+            if c in second:
+                lists[c] = {i: second[c](ex[i]["response"]) for i in ex if i in code and code[i]["pred"] is None}
+        missing = sum(q["id"] not in ex for q in qs)
+        if missing:
+            print(f"note: {missing} questions have no stored extract reply in {out}; run 'extract' first "
+                  f"for them to get a second request")
+    tasks = [(q, cond) for q in qs for cond in conds if (q["id"], cond) not in done
+             and (cond not in second or q["id"] in lists[cond])]
     print(f"{len(tasks)} requests to send ({len(done)} already in {out}), {args.workers} at a time")
     # Requests may finish out of order when several run at once; the report sorts rows by
     # question, so results do not depend on the order they were written in.
     with out.open("a", encoding="utf-8") as f, ThreadPoolExecutor(max_workers=args.workers) as pool:
-        futures = [pool.submit(ask, q, cond, args) for q, cond in tasks]
+        futures = [pool.submit(ask, q, cond, args, lists.get(cond, {}).get(q["id"])) for q, cond in tasks]
         try:
             for n, fut in enumerate(as_completed(futures), 1):
                 for r in fut.result():
@@ -392,14 +464,16 @@ def run(args):
 _mock_rng = random.Random(0)
 
 
-def ask(q, cond, args):
-    """Send one question under one condition; return its scored result rows."""
+def ask(q, cond, args, lists=None):
+    """Send one question under one condition; return its scored result rows.
+    lists: the model's earlier relationship lists (reread and lists_cot only)."""
     qq = shuffled(q) if cond.endswith("_shuf") else q
     if args.model == "mock":
         raw, tokens, finish = call_mock(qq, cond, _mock_rng)
         hidden = ""
     else:
-        raw, tokens, finish, hidden = call_openai(args.base_url, args.model, prompt(qq, cond), cap_for(cond, args), args)
+        raw, tokens, finish, hidden = call_openai(args.base_url, args.model, prompt(qq, cond, lists),
+                                                  cap_for(cond, args), args)
     text = strip_thinking(raw)
     meta = {"raw_condition": cond, "output_tokens": tokens, "output_words": len(text.split()),
             "cut_off": finish == "length", "empty_reply": not text.strip(), "response": text,
@@ -522,6 +596,32 @@ def by_condition(rows):
         code = by["extract_code"][i]
         pick = code if code["pred"] is not None else by["cot"][i]
         by["hybrid"][i] = {**pick, "condition": "hybrid", "from_code": pick is code}
+    # hybrid_reread: code's answer; if code abstained, code's answer on the reread lists;
+    # if that also abstains (or no reread was run), the step-by-step answer.
+    if "reread_code" in by:
+        for i in sorted(by["hybrid"]):
+            code, rr = by["extract_code"][i], by["reread_code"].get(i)
+            if code["pred"] is not None:
+                pick, source = code, "code"
+            elif rr is not None and rr["pred"] is not None:
+                pick, source = rr, "reread"
+            else:
+                pick, source = by["cot"][i], "cot"
+            by["hybrid_reread"][i] = {**pick, "condition": "hybrid_reread", "answered_by": source,
+                                      "reread_sent": rr is not None}
+    # hybrid_lists: code's answer; if code abstained, step-by-step over the model's own lists;
+    # if that gave no answer (or was not run), the step-by-step answer on the stories.
+    if "lists_cot" in by:
+        for i in sorted(by["hybrid"]):
+            code, lc = by["extract_code"][i], by["lists_cot"].get(i)
+            if code["pred"] is not None:
+                pick, source = code, "code"
+            elif lc is not None and lc["pred"] is not None:
+                pick, source = lc, "lists_cot"
+            else:
+                pick, source = by["cot"][i], "cot"
+            by["hybrid_lists"][i] = {**pick, "condition": "hybrid_lists", "answered_by": source,
+                                     "lists_sent": lc is not None}
     return by
 
 
@@ -627,6 +727,43 @@ def report(path):
         paired("hybrid", "cot", "hybrid vs generic reasoning")
         paired("hybrid", "extract_llm", "hybrid vs listing (model matches)")
         paired("hybrid", "gold_cot", "hybrid vs reasoning from true relationships")
+
+    if "hybrid_reread" in by:
+        hr = list(by["hybrid_reread"].values())
+        sent = [r for r in hr if r["reread_sent"]]
+        print("\nhybrid_reread - code; if code abstains, the model rereads its lists and code matches again;"
+              " if still no single match, step-by-step reasoning")
+        print(f"  reread sent for {len(sent)} of {sum(r['answered_by'] != 'code' for r in hr)} questions where code abstained")
+        for src in ("code", "reread", "cot"):
+            got = [r["correct"] for r in hr if r["answered_by"] == src]
+            if got:
+                print(f"  answered by {src:7s}: {len(got):3d} questions, {pct(got):.1%} right")
+        rr = [r for r in by["reread_code"].values() if r.get("extraction")]
+        if rr:
+            ex = by["extract_llm"]
+            f1 = lambda e: 2 * e["tp"] / (e["n_pred"] + e["n_gold"]) if e["n_pred"] + e["n_gold"] else 0
+            before = [f1(ex[r["id"]]["extraction"]) for r in rr if ex.get(r["id"], {}).get("extraction")]
+            print(f"  reading F1 on reread questions: {pct(before):.1%} before, {pct([f1(r['extraction']) for r in rr]):.1%} after")
+        paired("hybrid_reread", "hybrid", "hybrid_reread vs hybrid")
+        paired("hybrid_reread", "cot", "hybrid_reread vs generic reasoning")
+        paired("hybrid_reread", "gold_cot", "hybrid_reread vs reasoning from true relationships")
+
+    if "hybrid_lists" in by:
+        hl = list(by["hybrid_lists"].values())
+        print("\nhybrid_lists - code; if code abstains, the model reasons step by step over its own lists"
+              " (gold_cot prompt, model's lists); if no answer, step-by-step on the stories")
+        print(f"  lists_cot sent for {sum(r['lists_sent'] for r in hl)} of "
+              f"{sum(r['answered_by'] != 'code' for r in hl)} questions where code abstained")
+        for src in ("code", "lists_cot", "cot"):
+            got = [r["correct"] for r in hl if r["answered_by"] == src]
+            if got:
+                print(f"  answered by {src:9s}: {len(got):3d} questions, {pct(got):.1%} right")
+        paired("hybrid_lists", "hybrid", "hybrid_lists vs hybrid")
+        paired("hybrid_lists", "cot", "hybrid_lists vs generic reasoning")
+        paired("lists_cot", "cot", "on abstentions: reasoning over lists vs stories")
+        if "hybrid_reread" in by:
+            paired("hybrid_lists", "hybrid_reread", "hybrid_lists vs hybrid_reread")
+        paired("hybrid_lists", "gold_cot", "hybrid_lists vs reasoning from true relationships")
 
     if "map_llm" in by:
         mp = [r for r in by["map_llm"].values() if r.get("mapping_right") is not None]

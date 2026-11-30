@@ -14,3 +14,7 @@ results/mock*.jsonl
 __pycache__/
 *.pyc
 .venv/
+
+# Local editor/app settings
+.claude/
+paper/project_update_overleaf/

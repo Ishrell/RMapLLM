@@ -1,0 +1,442 @@
+% Project update, Advanced NLP, Fall 2026.
+% Compile with the official ACL template (acl.sty, acl_natbib.bst), e.g. on Overleaf:
+% upload this file, references.bib and figures/baselines.pdf into the ACL template project.
+\documentclass[11pt]{article}
+\usepackage[preprint]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amssymb}
+
+\title{Does Explicit Relationship Mapping Improve Analogical Reasoning?\\
+\large Project Update}
+
+% TODO: add team members' names
+\author{Project team \\ Texas State University \\ Advanced NLP -- Fall 2026}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Choosing the story that is analogous to a given story requires matching relational structure, not shared words.
+A common proposal is to have a language model first write out the relationships in each story and then choose.
+We test this on a new dataset of 397 four-choice questions generated from small directed relation graphs, where every distractor is one structural edit away from the source and one distractor copies the source's names and wording.
+We compare relationship listing against generic step-by-step reasoning and two other controls of similar length, and we split failures into reading errors and matching errors.
+On the 122-question development split, no-model baselines score near or below chance (random 25.0\%, TF-IDF similarity 0\%).
+With Gemma~4 E4B, listing relationships before answering scores 7.4\%, 36.1 points below step-by-step reasoning (43.4\%).
+The listed relationships themselves are mostly correct (84.6\% F1), and code that matches the model's own lists scores 43.4\%; combining that code with step-by-step reasoning reaches 61.5\%.
+Explicit relationships help when code does the matching, but hurt when the model does.
+On the 275 held-out test questions the pattern holds: listing scores 9.8\% against 44.4\% for reasoning, and the hybrid scores 60.0\%.
+\end{abstract}
+
+\section{Introduction}
+
+Two stories are analogous when their characters can be paired so that every relationship in one story corresponds to a relationship of the same type and direction in the other \citep{gentner1983}.
+A story about a ship's quartermaster supplying two sailors is analogous to a story about a student lending notes to two classmates, even though the two share no words.
+A story set on the same ship with the same sailors, in which one sailor now supplies the other, shares almost every word but is not analogous.
+Finding analogies of this kind underlies explanation, teaching by example, case-based reasoning and scientific discovery.
+It is also a direct test of whether a language model reasons over structure or over surface similarity.
+
+Large language models (LLMs) do well on several analogy benchmarks \citep{webb2023}, but their performance drops on variants unlikely to appear in training data \citep{lewis2024}, and they are weaker at fine-grained relational mapping than at judging overall similarity \citep{das2025}.
+A natural remedy, and the method our proposal set out to test, is to make the structure explicit: ask the model to list every relationship in every story as a (head, TYPE, tail) triple before it chooses.
+This step is attractive because it is interpretable and because the listed relationships can be checked.
+
+Such prompts are usually evaluated against a direct answer.
+That comparison cannot tell whether a gain comes from the relational representation or simply from writing more before answering, which is known to help on its own \citep{wei2022}.
+It also reports a single accuracy, which cannot tell whether a model that fails has misread the relationships or failed to match them.
+
+We address both problems with two research questions.
+\textbf{Q3:} Is listing relationships better than generic reasoning of similar length?
+\textbf{Q1:} When the model fails, is it misreading the relationships or failing to match them?
+For Q3 we compare listing with step-by-step reasoning, restating each story in the model's own words, and brief reasoning, all under the same output format and length cap.
+For Q1 we score reading alone (code matches the model's own relationship lists) and matching alone (the model is given the true relationships).
+Because every story is generated from a known graph, every answer is provably correct and every listed relationship can be scored.
+
+\paragraph{Who would care.}
+If listing relationships does not help, practitioners who add ``extract the structure first'' steps to LLM pipelines are paying for a step that may hurt.
+If reading and matching fail for different reasons, the fix is different: better extraction prompts in one case, handing the matching to a symbolic component in the other.
+Our development results so far point to the second: the model reads relationships reasonably well, but loses track of which character plays which role.
+
+\section{Related Work}
+
+\paragraph{Structure-mapping theory.}
+\citet{gentner1983} defines analogy as a mapping between the objects of two domains that preserves relations rather than object attributes, and argues that people prefer mappings that preserve connected systems of relations.
+\citet{falkenhainer1989} implement this theory as the Structure-Mapping Engine, which builds candidate correspondences between predicate-logic descriptions and merges them into the largest consistent mapping.
+Both assume the relational descriptions are given; our dataset uses the same definition of analogy, and our Q1 split asks how much of a modern model's difficulty lies in producing those descriptions from text.
+
+\paragraph{Analogies in word embeddings and language models.}
+\citet{mikolov2013} showed that word-vector offsets solve proportional analogies such as \emph{man : king :: woman : queen}, making ``A is to B as C is to D'' a standard probe of learned representations.
+Such word-level analogies involve one relation between two words; our questions involve two to five relations among up to six characters, so a solution has to keep a consistent pairing across the whole story.
+
+\paragraph{Analogical reasoning in LLMs.}
+\citet{webb2023} compare GPT-3 with human participants on zero-shot analogy tasks, including matrix-style problems, letter-string analogies, four-term verbal analogies and story analogies; the model matched or exceeded humans on several of them, and the authors argue that analogical reasoning has emerged in large models.
+\citet{lewis2024} construct counterfactual versions of letter-string problems (for example with permuted alphabets) that test the same abstract ability but are unlikely to resemble training data; human accuracy stays high while GPT models drop sharply, which suggests the earlier success relied partly on familiarity.
+\citet{musker2025} compare humans and LLMs on new tasks that map semantically meaningful words onto sequences of abstract symbols; advanced models match humans in several conditions but respond differently to some variations and distractors.
+Our dataset follows the counterfactual idea in a controlled way: stories are generated from random graphs in nine settings, two of which appear only in test, and one distractor is built to share the source's surface form.
+
+\paragraph{Benchmarks for relational and story analogies.}
+\citet{sultan2022} extract entities and relations from procedural texts (for example how the heart and a pump work) and find cross-domain mappings by relational similarity; their interpretable system finds the correct mapping in 87\% of procedural texts and 94\% of stories from cognitive-psychology studies.
+Their pipeline, like our code-matching condition, separates extraction from matching, but it uses a dedicated extractor rather than asking an LLM to do both.
+\citet{das2025} build four-choice analogies from Wikidata and AnalogyKB in which every option is plausible, and propose three measures for comparing them: ranked relational overlap, context-embedding similarity and prototypicality; GPT-4 does well on the latter two but worse on fine-grained relational mapping.
+Our questions have exactly one provably correct answer, which lets us attribute each error to the property the chosen distractor changed: direction, type or arrangement.
+
+\paragraph{Prompting for reasoning.}
+\citet{wei2022} show that asking a model to write intermediate reasoning steps before the answer (chain-of-thought) improves accuracy on arithmetic, commonsense and symbolic tasks.
+\citet{yasunaga2024} propose analogical prompting, in which the model first recalls related solved problems and then solves the target, and report gains over zero-shot and few-shot chain-of-thought.
+Both papers compare structured prompts with weaker controls; we include generic chain-of-thought as the main control so that any benefit of listing relationships must exceed the benefit of writing anything at all.
+
+\paragraph{Answer position.}
+\citet{zheng2024} show that LLMs answering multiple-choice questions favour particular option letters, and that this bias changes accuracy when options are reordered.
+We balance the answer position and rerun two conditions with every candidate moved two places to measure this effect on our task.
+
+\section{Data}
+
+\paragraph{Source.}
+No existing dataset provides relation graphs for every story together with controlled distractors, so we generate our own with a fixed seed.
+The generator, the verification code and all 397 questions are released with the project.\footnote{\url{https://github.com/Ishrell/RMapLLM}}
+The generator and templates were written with the help of an AI coding assistant (Claude); every label is checked by code (below).
+
+\paragraph{Representation.}
+A story is a small directed graph whose nodes are characters and whose edges carry one of six relation types: AUTHORITY (X directs Y), SUPPLY (X provides goods to Y), TEACH, PROTECT, EVALUATE (X judges Y's work) and OPPOSE.
+No type is the converse of another, so a reversed relationship can never be re-expressed as a valid relationship of a different type.
+Each story has 2 to 5 relationships over 2 to 6 characters.
+
+\paragraph{Generation.}
+(1)~Sample a random directed graph with the required number of edges; with probability 0.3 all edges share one type.
+(2)~Build the true match by renaming the characters and moving the story to another setting.
+(3)~Build three distractors, each one edit from the source and not isomorphic to it: a \emph{look-alike} that keeps the source's setting, names and sentence choices but reverses, relabels or rewires one edge; a \emph{direction flip} (one edge reversed); and a \emph{type swap} (one edge relabelled).
+(4)~Write each graph as text with sentence templates.
+Each of nine settings (office, starship, school, castle, kitchen, hospital, pirate ship, robot factory, theater) has its own opening line, ten character names and three templates per relation type; the third template is passive-style and names the receiver first (``Y reports to X'').
+(5)~Shuffle the candidates so the answer position rotates evenly; positions A--D hold the answer 101, 100, 98 and 98 times.
+(6)~For 20\% of questions add a reworded twin that keeps the graphs but redraws the templates and answer position.
+Stories average 27.5 words (13 to 46).
+Table~\ref{tab:example} shows one question.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{@{}lp{0.62\textwidth}l@{}}
+\toprule
+Role & Text & Relationships \\
+\midrule
+Source & Aboard the pirate sloop Marigold, Mags gets gunpowder from Rosa. Meanwhile, Pell gets gunpowder from Rosa. & R$\to$M, R$\to$P (SUPPLY) \\
+A. True match & Among the students of a small-town science club, Lila lends notes to Jonah. Meanwhile, Lila lends notes to Amara. & L$\to$J, L$\to$A (SUPPLY) \\
+B. Look-alike & Aboard the pirate sloop Marigold, Mags gets gunpowder from Rosa. Meanwhile, Pell gets gunpowder from Mags. & rewired: chain, not fan-out \\
+C. Direction flip & Within the walls of an old royal keep, Maren provides horses to Isolde. Linnet provides horses to Maren. & one edge reversed \\
+D. Type swap & On the night shift at a city hospital, Opal looks out for Ingrid. Tariq receives lab samples from Opal. & one SUPPLY $\to$ PROTECT \\
+\bottomrule
+\end{tabular}
+\caption{A two-relationship question from the dev split (id q0000; answer A). The source uses the passive-style SUPPLY template; the true match states the same structure actively. A word-overlap method picks B.}
+\label{tab:example}
+\end{table*}
+
+\paragraph{Verification and splits.}
+A checker parses every story back into its graph, confirms that exactly one candidate is isomorphic to the source, and confirms that each distractor differs by one edit.
+Splits are assigned by hashing the graph, never at random, so no labelled structure appears in more than one split, and a question and its twin always share a split.
+Shapes (graphs with types removed) whose hash is divisible by 5 are held out entirely, and two settings (robots, theater) appear only in a held-out-domain split.
+Table~\ref{tab:splits} gives the sizes.
+All prompt development uses the dev split; the three test splits will be run once, after prompts are frozen.
+A 40-question sample has been exported for human checking of naturalness and of unintended second answers but has not yet been annotated.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+& \multicolumn{4}{c}{Relationships per story} & \\
+\cmidrule(lr){2-5}
+Split & 2 & 3 & 4 & 5 & Total \\
+\midrule
+dev & 32 & 27 & 31 & 32 & 122 \\
+test\_familiar & 38 & 36 & 33 & 38 & 145 \\
+test\_heldout\_shape & 0 & 19 & 20 & 21 & 60 \\
+test\_heldout\_domain & 15 & 19 & 17 & 19 & 70 \\
+\midrule
+All & 85 & 101 & 101 & 110 & 397 \\
+\bottomrule
+\end{tabular}
+\caption{Questions per split and story size. 325 are originals and 72 reworded twins (22 twins in dev); there are 296 distinct labelled structures and 116 distinct shapes. No two-relationship shape meets the held-out rule.}
+\label{tab:splits}
+\end{table}
+
+\section{Methodology}
+
+\paragraph{Task and model.}
+Given a source story and four candidates, the system outputs the letter of the analogous candidate.
+We use Gemma~4 E4B (instruction-tuned, 4-bit Q4\_0 quantization) served locally by llama.cpp (build b12445) through its OpenAI-compatible chat endpoint, at temperature~0, with one independent request per question and no conversation history.
+The model's built-in ``thinking'' mode is turned off for the main results; Section~\ref{sec:thinking} reports a pilot with it on.
+
+\paragraph{Prompt conditions.}
+Every prompt shares the same body: a definition of analogy (``entities can be paired one-to-one so that every relationship \dots{} corresponds to a relationship of the same type and the same direction''), the six relation types with one-line definitions, the source story and the four lettered candidates.
+Conditions differ only in the final instruction (Table~\ref{tab:conditions}), and all end with a line \texttt{Answer: <letter>}.
+Answer-only conditions are capped at 16 output tokens; every condition that writes first is capped at 3000 tokens, so length limits are identical across the Q3 comparison.
+An earlier version asked for the relationship lists as JSON; we changed it to free-text lines because a format difference would confound the comparison with free-text reasoning.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\begin{tabular}{@{}p{2.4cm}p{2.0cm}p{4.0cm}p{1.8cm}p{3.9cm}@{}}
+\toprule
+Condition & Model sees & Writes before answering & Who matches & Purpose \\
+\midrule
+direct & stories & nothing & model & baseline prompt \\
+cot & stories & step-by-step reasoning & model & effect of extra reasoning \\
+cot\_brief & stories & reasoning in at most 150 words & model & reasoning at shorter length \\
+restate & stories & each story in its own words & model & re-reading without structure \\
+extract\_llm & stories & every relationship as (head, TYPE, tail) & model & \textbf{the proposed method} \\
+extract\_compare & stories & the lists, then a comparison & model & listing plus comparison \\
+extract\_code & stories & the same lists as extract\_llm & code & reading only (Q1) \\
+gold\_llm & true relationships & nothing & model & matching only (Q1) \\
+gold\_cot & true relationships & step-by-step reasoning & model & matching with reasoning \\
+map\_llm / map\_code & stories & character pairings for each candidate & model / code & role binding \\
+hybrid & -- & -- (no new calls) & code, else model & extract\_code if it answers, else cot \\
+\bottomrule
+\end{tabular}
+\caption{Prompt conditions. Q3 compares extract\_llm with cot, restate and cot\_brief; Q1 compares extract\_code with gold\_llm. The gold conditions see the true relationships and are upper-bound references, not systems.}
+\label{tab:conditions}
+\end{table*}
+
+\paragraph{Parsing and code matching.}
+The answer is the last \texttt{Answer:} line; a reply without one, or cut off at the cap, counts as wrong.
+For extract\_llm we parse the triples under each story heading, map type names to the six types, and score them against the true graph (precision, recall, F1; each miss classed as reversed, wrong type or missing).
+extract\_code takes these parsed lists and runs a graph-isomorphism test between the source list and each candidate list (backtracking over character pairings, requiring every edge to keep its type and direction).
+It answers only when exactly one candidate matches and abstains otherwise.
+The hybrid uses extract\_code's answer when it exists and the cot answer otherwise; it requires no extra model calls.
+For map\_llm we find the known character names on either side of an arrow or equals sign under each candidate heading, and map\_code checks which candidate the pairing makes isomorphic to the source.
+
+\paragraph{Evaluation.}
+The main metric is accuracy.
+Because a question and its reworded twin are not independent, 95\% confidence intervals come from a bootstrap that resamples twin groups (2000 resamples, fixed seed); differences between conditions are paired on the same questions.
+We also report which distractor each wrong answer chose, reading F1 by sentence style, and accuracy by story size.
+
+\paragraph{Baselines.}
+Following the course guidelines we compare against baselines that use no model and no training (code in \texttt{relmap/baselines.py}):
+\emph{random} (expected 25\%; the interval is the spread of 2000 simulated guessers);
+\emph{fixed position} (always answer the same letter);
+\emph{TF-IDF most similar} (the candidate with the highest cosine similarity to the source, with IDF fitted on the split's stories);
+\emph{TF-IDF least similar} (the opposite rule);
+and \emph{closest word count}.
+
+\paragraph{Planned method changes.}
+Before freezing the prompts we will add:
+(i)~a two-step version of listing, in which the model writes the lists in one request and matches from the lists alone in a second;
+(ii)~a neutral-names version, in which character names in the lists are replaced by X1, X2, \dots{} before matching, to test whether the look-alike's shared names pull the model to it;
+(iii)~a re-read step for questions where code finds no match or several;
+(iv)~an embedding-similarity baseline; and
+(v)~a second model family of similar size.
+
+\section{Evaluation and Results}
+
+All numbers below are on the 122 dev questions, with every condition run on all of them.
+The exception is the paragraph on test splits and Table~\ref{tab:test}, added on Nov 28.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/baselines.pdf}
+\caption{Accuracy with 95\% bootstrap intervals on the dev split. Orange: baselines without a model; blue: Gemma~4 E4B prompts. The dashed line is chance (25\%). *Gold conditions are given the true relationships and are upper-bound references.}
+\label{fig:results}
+\end{figure}
+
+\paragraph{Baselines.}
+Table~\ref{tab:baselines} and Figure~\ref{fig:results} show that no surface heuristic is reliably above chance: every interval includes 25\% or lies below it.
+TF-IDF similarity picks the look-alike in all 122 questions, so it scores 0\%; this is by design, because the look-alike reuses the source's setting, names and wording.
+Reversing the rule (least similar) excludes the look-alike and then guesses among the other three, which gives about one in three (28.7\%).
+The closest word count also favours the look-alike (93 of 122) because it reuses the source's templates.
+A fixed letter scores 24.6--25.4\%, confirming that answer positions are balanced.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Baseline & Acc. (\%) & 95\% CI \\
+\midrule
+Random & 25.0 & 18.0--33.6 \\
+Always A & 25.4 & 18.6--32.7 \\
+Always B / C / D & 25.4 / 24.6 / 24.6 & similar \\
+Closest word count & 9.8 & 4.9--15.3 \\
+TF-IDF most similar & 0.0 & 0.0--0.0 \\
+TF-IDF least similar & 28.7 & 21.4--36.5 \\
+\bottomrule
+\end{tabular}
+\caption{No-model baselines on dev (122 questions). On all 397 questions the numbers are similar (TF-IDF most similar 0.0\%, least similar 31.2\%).}
+\label{tab:baselines}
+\end{table}
+
+\paragraph{Gemma results.}
+Table~\ref{tab:main} gives accuracy for every condition.
+Answering directly (21.3\%) is no better than chance, and step-by-step reasoning raises accuracy to 43.4\% ($+22.1$ points, 95\% CI $+10.3$ to $+34.5$).
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Condition & Acc. (\%) & 95\% CI \\
+\midrule
+direct & 21.3 & 13.7--29.4 \\
+cot & 43.4 & 33.6--53.4 \\
+cot\_brief & 25.4 & 17.5--33.9 \\
+restate & 29.5 & 21.2--38.9 \\
+extract\_llm & 7.4 & 2.6--12.9 \\
+extract\_compare & 19.7 & 12.9--27.1 \\
+extract\_code & 43.4 & 34.7--52.4 \\
+map\_llm & 44.3 & 35.3--53.3 \\
+map\_code & 42.6 & 33.9--52.1 \\
+hybrid & \textbf{61.5} & 52.8--70.0 \\
+\midrule
+gold\_llm (true relations) & 45.9 & 37.2--54.5 \\
+gold\_cot (true relations) & 70.5 & 62.6--78.2 \\
+\bottomrule
+\end{tabular}
+\caption{Gemma~4 E4B accuracy on dev (122 questions per condition, thinking off).}
+\label{tab:main}
+\end{table}
+
+\paragraph{Q3: listing is not special; it hurts.}
+Listing relationships and then answering scores 7.4\%, the only condition well below chance.
+It is 36.1 points below step-by-step reasoning (95\% CI $-46.3$ to $-26.2$; listing alone was right on 1 question, reasoning alone on 45), 22.1 points below restating ($-30.8$ to $-14.2$) and 18.0 below brief reasoning ($-26.3$ to $-10.2$).
+Length does not explain this: brief reasoning (374 words on average) and restating (621) both beat list-and-compare (522).
+After listing, 104 of the 113 wrong answers are the look-alike, and correct lists do not help: when all five lists were correct, the model answered correctly in only 2 of 32 questions.
+
+\paragraph{Q1: reading and matching fail about equally.}
+Reading only (extract\_code, 43.4\%) and matching only (gold\_llm, 45.9\%) differ by 2.5 points (95\% CI $-11.1$ to $+15.3$), but on different questions (34 versus 31 solved by only one of the two).
+The model's lists reach 85.6\% precision and 83.6\% recall, yet one error in any of five stories breaks code matching, so all five stories are read correctly in only 26.7\% of questions.
+Of 345 missed relationships, 203 are reversed, 95 have the wrong type and 47 are missing.
+Reversals concentrate in passive-style sentences: the model misses 37.5\% of relationships written with the receiver first, against 6.2\% of active ones, which suggests it assigns direction by word order.
+In matching, the most common wrong pick given true relationships is the direction flip (36 of 66), and reasoning over the true relationships raises accuracy from 45.9\% to 70.5\%.
+
+\paragraph{Role binding and the hybrid.}
+When asked to pair characters first (map\_llm), the model's pairing for the true match was fully correct in 45.6\% of questions; when it was right the model answered correctly 82.7\% of the time, and when it was wrong 14.5\%.
+This points to role binding as the step that decides the answer.
+Letting code do the matching on the model's own lists, and falling back to step-by-step reasoning when code abstains, gives 61.5\%: 18.0 points above reasoning alone (95\% CI $+10.1$ to $+26.5$).
+Code answers 63 questions and is right on 84.1\% of them.
+The hybrid rule was chosen after seeing dev results, so it must be confirmed on the test splits.
+
+\paragraph{Re-reading the lists (added Nov 28).}
+Most of the hybrid's errors come from questions where code abstains and the model falls back to reasoning (36.4\% right).
+We added one step in between: when code finds no single match, the model is shown its own lists, told that at least one relationship is probably wrong, reminded how passive-style sentences encode direction, and asked to write corrected lists without choosing an answer; code then matches again, and only if it still abstains does the hybrid fall back to reasoning (hybrid\_reread).
+On dev the re-read was sent for 59 questions, raised reading F1 on them from 77.5\% to 86.5\%, and let code answer 15 more questions (14 right).
+Hybrid\_reread scores 68.0\% (60.2--76.2), $+6.6$ points over the hybrid ($+2.5$ to $+11.2$; 8 questions gained, none lost), within 2.5 points of reasoning over the true relationships.
+It costs about 1,890 tokens per question against 1,670 for the hybrid (estimated prompt plus reply), so correct answers per thousand tokens are unchanged (0.36 versus 0.37).
+The re-read prompt was written after inspecting dev errors.
+
+\paragraph{Test splits (added Nov 28).}
+With the prompts frozen, we ran direct, cot, extract and gold\_llm once on all 275 test questions, and the re-read step on the 133 test questions where code abstained (Table~\ref{tab:test}).
+The dev findings hold.
+Listing before answering is again far below reasoning (9.8\% versus 44.4\%; $-34.5$ points, $-40.9$ to $-28.2$; 6 questions right only after listing, 101 right only after reasoning).
+The hybrid scores 60.0\% (53.9--65.6), $+15.6$ points over reasoning ($+9.7$ to $+21.9$), and stays between 57\% and 62\% on every split, including unseen graph shapes and unseen settings.
+Reading only and matching only again differ little (40.7\% versus 46.5\%; $+5.8$, $-1.8$ to $+13.5$).
+The re-read gain shrinks: hybrid\_reread scores 62.5\% (56.4--68.1), $+2.5$ points over the hybrid ($-0.4$ to $+5.5$; 12 gained, 5 lost).
+The re-read still improves reading (F1 77.3\%$\to$84.4\%), but the matches it produces are right 73.5\% of the time against 93.3\% on dev, so the dev gain was partly fitted to dev errors.
+Re-read is therefore a small, uncertain improvement at about 180 extra tokens per question; the hybrid without it is slightly more efficient on test (0.33 versus 0.31 correct per thousand tokens).
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+Condition & Dev & Familiar & Held-out shape & Held-out setting & All test & 95\% CI (all test) \\
+ & (122) & (145) & (60) & (70) & (275) & \\
+\midrule
+direct & 21.3 & 22.1 & 15.0 & 32.9 & 23.3 & 18.3--28.4 \\
+cot & 43.4 & 45.5 & 43.3 & 42.9 & 44.4 & 38.1--50.4 \\
+extract\_llm & 7.4 & 11.0 & 8.3 & 8.6 & 9.8 & 6.3--13.5 \\
+extract\_code & 43.4 & 40.7 & 41.7 & 40.0 & 40.7 & 35.1--46.5 \\
+hybrid & 61.5 & 60.7 & 61.7 & 57.1 & \textbf{60.0} & 53.9--65.6 \\
+hybrid\_reread & 68.0 & 63.4 & 63.3 & 60.0 & \textbf{62.5} & 56.4--68.1 \\
+\midrule
+gold\_llm (true relations) & 45.9 & 51.7 & 35.0 & 45.7 & 46.5 & 40.4--53.1 \\
+\bottomrule
+\end{tabular}
+\caption{Accuracy (\%) on dev and on the three test splits, run once with frozen prompts. Familiar: seen shapes and settings, unseen structures; held-out shape: graph shapes in no other split; held-out setting: source or true match set in robots or theater. gold\_cot was run on dev only.}
+\label{tab:test}
+\end{table*}
+
+\paragraph{Abstentions.}
+Table~\ref{tab:abstain} gives the share of questions each method left without an answer, which is scored as wrong.
+Model-answered conditions almost always answer; their abstentions are replies cut off at the token cap or with no readable letter.
+Code abstains by design when the lists match no candidate or several: it does so on about half of the questions in every split (48.4\% on dev and on test), mostly because no candidate matches (111 of the 133 test abstentions; 17 have several matches and 5 lists could not be parsed).
+After a re-read, code still abstains on about three quarters of those questions (74.4\% on test), so re-reading recovers only about one abstention in four.
+Because both hybrids fall back to reasoning, they abstain only when the reasoning reply is also cut off (1.8\% on test).
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Method & Dev & Familiar & Held-out shape & Held-out setting & All test \\
+\midrule
+direct & 0.0 & 0.0 & 0.0 & 0.0 & 0.0 \\
+cot & 4.1 & 4.1 & 3.3 & 5.7 & 4.4 \\
+extract\_llm & 0.0 & 0.0 & 1.7 & 0.0 & 0.4 \\
+extract\_code & 48.4 & 49.7 & 48.3 & 45.7 & 48.4 \\
+reread\_code$^\dagger$ & 74.6 & 73.6 & 75.9 & 75.0 & 74.4 \\
+hybrid & 0.8 & 1.4 & 1.7 & 2.9 & 1.8 \\
+hybrid\_reread & 0.8 & 1.4 & 1.7 & 2.9 & 1.8 \\
+\midrule
+gold\_llm & 0.0 & 0.0 & 0.0 & 0.0 & 0.0 \\
+gold\_cot & 11.5 & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\caption{Share of questions with no answer (\%), scored as wrong. $^\dagger$Out of the questions sent to re-read, i.e.\ those where extract\_code abstained (59 dev, 133 test).}
+\label{tab:abstain}
+\end{table*}
+
+\paragraph{Significance: hybrid versus step-by-step reasoning.}
+We test each paired difference with McNemar's exact test on the questions only one method answered correctly, and with a permutation test that flips the sign of each paraphrase group's difference so reworded twins stay together (20,000 draws); both give nearly the same $p$-values.
+The hybrid beats reasoning on dev (27 versus 5 questions, $p<0.001$) and on test (57 versus 14, $p<0.001$), and separately on every test split: familiar ($p<0.001$), held-out shape ($p=0.013$) and held-out setting ($p=0.031$).
+The re-read gain over the hybrid is significant on dev (8 versus 0, $p=0.008$) but not on test (12 versus 5, $p=0.14$), nor on any single test split ($p\geq0.38$).
+
+\paragraph{Story size and answer position.}
+Accuracy falls with story size for every model-matched condition (cot: 81\%, 41\%, 29\%, 22\% for 2 to 5 relationships), while code matching stays roughly flat from 2 to 4 relationships (47\%, 52\%, 48\%), so matching rather than reading becomes harder as stories grow.
+Moving every candidate two places changes direct accuracy by $+2.5$ points ($-7.3$ to $+12.0$) and gold\_llm accuracy by $+1.6$ ($-7.3$ to $+10.8$), so position bias \citep{zheng2024} is small here.
+
+\paragraph{Pilot with thinking on.}
+\label{sec:thinking}
+Gemma~4 can reason in a hidden ``thinking'' channel before replying.
+On a pilot of 21 dev questions (10 of them with only two relationships, so easier than the full split) and a 6000-token cap, thinking raised every condition by 19 to 48 points (cot 61.9\%$\to$90.5\%, extract\_llm 4.8\%$\to$52.4\%), raised reading F1 to 95.6\%, and nearly removed passive-sentence errors (1.8\% missed).
+Listing still trailed step-by-step reasoning by 38.1 points ($-60.9$ to $-17.4$).
+We treat this as preliminary until the full dev split is run with thinking on.
+
+\paragraph{Limitations so far.}
+Results come from one small model, one prompt wording per condition, templated rather than natural text, and the dev split only.
+4.1\% of cot replies and 11.5\% of gold\_cot replies reached the 3000-token cap and count as wrong.
+Labels are verified by code but not yet by human annotators.
+Update (Nov 28): the test splits have now been run for five conditions; gold\_cot and the other controls remain dev-only, and token costs are estimated from prompt length because only reply tokens are recorded.
+
+\section{Work Plan}
+
+\paragraph{Done.}
+\begin{itemize}
+\setlength\itemsep{0pt}
+\item Oct 20: proposal revised to add the generic-reasoning control.
+\item Nov 16: dataset generator, checker and 397 questions; evaluation pipeline with resumable runs; two pilot runs and eight fixes (output cap, answer format, JSON-versus-text confound, added controls).
+\item Nov 17: full dev run (122 questions, 9 conditions, 1,098 model replies); second round with hybrid, character mapping and shuffled order; public code repository.
+\item Nov 18: thinking-on pilot (21 questions); notebook for running on a cloud GPU.
+\item Nov 23: no-model baselines; this update.
+\item Nov 28: re-read step on dev; prompts frozen; test splits run once (direct, cot, extract, gold\_llm and re-read; 1,233 model replies).
+\end{itemize}
+
+\paragraph{Remaining milestones.}
+\begin{enumerate}
+\setlength\itemsep{0pt}
+\item \textbf{By Nov 30.} Team decisions: hybrid as the main pipeline; keep stories of up to 5 relationships or return to 2--3 as proposed. Add the two-step, neutral-name and re-read conditions and the embedding baseline on dev. Annotate the 40-question review sample (two annotators).
+\item \textbf{By Dec 4.} Full thinking-on dev run on a cloud GPU. Rerun cut-off replies with a higher cap. Freeze all prompts.
+\item \textbf{By Dec 8.} Run the three test splits once with the frozen prompts, with Gemma and a second model family of similar size.
+\item \textbf{By Dec 12.} Error analysis, comparison with related work, final report.
+\end{enumerate}
+
+\paragraph{Reflection.}
+Generating stories from graphs made the dataset quick to build and every label checkable by code.
+Getting reliable model outputs took longer than the dataset: the first pilot lost 47.5\% of reasoning replies to the output cap, the model's hidden reasoning mode returned empty replies until it was turned off, and the model ignored the requested format for character pairings, which required a new parser.
+A full dev run with thinking on would take about 8 hours on our laptop GPU, so we plan the remaining runs on a cloud GPU and keep a buffer before the test run.
+
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,182 @@
+RMapLLM - Gemma 4 E4B Q4_0, final dev + test results (2026-11-28)
+Accuracy with 95% cluster-bootstrap CI over paraphrase groups (2000 resamples). Chance = 25%.
+gold_cot was run on dev only.
+
+============================================================================================
+dev   (122 questions)
+============================================================================================
+  direct          21.3% [13.7%, 29.4%]
+  cot             43.4% [33.6%, 53.4%]
+  extract_llm      7.4% [ 2.6%, 12.9%]
+  extract_code    43.4% [34.7%, 52.4%]
+  hybrid          61.5% [52.8%, 70.0%]
+  hybrid_reread   68.0% [60.2%, 76.2%]
+  gold_llm        45.9% [37.2%, 54.5%]
+  gold_cot        70.5% [62.6%, 78.2%]
+
+  hybrid_reread: who answered
+    code      63 questions, 84.1% right
+    reread    15 questions, 93.3% right
+    cot       44 questions, 36.4% right
+    reading F1 on re-read questions: 77.5% before -> 86.5% after
+
+  paired differences (same questions)
+    hybrid_reread vs hybrid         +6.6% [+2.5%, +11.2%]  wins 8 / losses 0  (n=122)
+    hybrid vs cot                  +18.0% [+10.1%, +26.5%]  wins 27 / losses 5  (n=122)
+    hybrid_reread vs cot           +24.6% [+16.0%, +33.9%]  wins 35 / losses 5  (n=122)
+    extract_llm vs cot             -36.1% [-46.3%, -26.2%]  wins 1 / losses 45  (n=122)
+    gold_llm vs extract_code        +2.5% [-11.1%, +15.3%]  wins 34 / losses 31  (n=122)
+    hybrid_reread vs gold_cot       -2.5% [-13.3%, +9.0%]  wins 25 / losses 28  (n=122)
+
+  cost (estimated prompt + reply tokens per question)
+    hybrid           1673 tokens, 1.48 requests/question, 0.37 correct per 1k tokens
+    hybrid_reread    1892 tokens, 1.84 requests/question, 0.36 correct per 1k tokens
+
+============================================================================================
+test_familiar   (145 questions)
+============================================================================================
+  direct          22.1% [15.7%, 29.1%]
+  cot             45.5% [36.8%, 53.5%]
+  extract_llm     11.0% [ 6.0%, 16.4%]
+  extract_code    40.7% [32.6%, 48.3%]
+  hybrid          60.7% [52.6%, 68.0%]
+  hybrid_reread   63.4% [55.6%, 70.7%]
+  gold_llm        51.7% [43.0%, 60.4%]
+
+  hybrid_reread: who answered
+    code      73 questions, 80.8% right
+    reread    19 questions, 73.7% right
+    cot       53 questions, 35.8% right
+    reading F1 on re-read questions: 77.7% before -> 84.6% after
+
+  paired differences (same questions)
+    hybrid_reread vs hybrid         +2.8% [-1.4%, +7.5%]  wins 8 / losses 4  (n=145)
+    hybrid vs cot                  +15.2% [+7.1%, +23.0%]  wins 29 / losses 7  (n=145)
+    hybrid_reread vs cot           +17.9% [+8.9%, +27.0%]  wins 37 / losses 11  (n=145)
+    extract_llm vs cot             -34.5% [-43.4%, -25.4%]  wins 5 / losses 55  (n=145)
+    gold_llm vs extract_code       +11.0% [+0.0%, +22.1%]  wins 44 / losses 28  (n=145)
+
+  cost (estimated prompt + reply tokens per question)
+    hybrid           1809 tokens, 1.50 requests/question, 0.34 correct per 1k tokens
+    hybrid_reread    1974 tokens, 1.86 requests/question, 0.32 correct per 1k tokens
+
+============================================================================================
+test_heldout_shape   (60 questions)
+============================================================================================
+  direct          15.0% [ 6.9%, 24.1%]
+  cot             43.3% [30.4%, 56.1%]
+  extract_llm      8.3% [ 1.8%, 15.3%]
+  extract_code    41.7% [29.7%, 54.2%]
+  hybrid          61.7% [48.4%, 75.0%]
+  hybrid_reread   63.3% [50.0%, 76.8%]
+  gold_llm        35.0% [21.3%, 49.1%]
+
+  hybrid_reread: who answered
+    code      31 questions, 80.6% right
+    reread     7 questions, 85.7% right
+    cot       22 questions, 31.8% right
+    reading F1 on re-read questions: 74.9% before -> 83.8% after
+
+  paired differences (same questions)
+    hybrid_reread vs hybrid         +1.7% [+0.0%, +5.2%]  wins 1 / losses 0  (n=60)
+    hybrid vs cot                  +18.3% [+5.1%, +31.7%]  wins 14 / losses 3  (n=60)
+    hybrid_reread vs cot           +20.0% [+6.7%, +33.3%]  wins 15 / losses 3  (n=60)
+    extract_llm vs cot             -35.0% [-48.3%, -22.0%]  wins 1 / losses 22  (n=60)
+    gold_llm vs extract_code        -6.7% [-23.1%, +8.1%]  wins 8 / losses 12  (n=60)
+
+  cost (estimated prompt + reply tokens per question)
+    hybrid           1981 tokens, 1.48 requests/question, 0.31 correct per 1k tokens
+    hybrid_reread    2159 tokens, 1.85 requests/question, 0.29 correct per 1k tokens
+
+============================================================================================
+test_heldout_domain   (70 questions)
+============================================================================================
+  direct          32.9% [21.4%, 45.6%]
+  cot             42.9% [31.0%, 55.6%]
+  extract_llm      8.6% [ 2.8%, 15.9%]
+  extract_code    40.0% [29.0%, 52.2%]
+  hybrid          57.1% [45.6%, 69.0%]
+  hybrid_reread   60.0% [47.8%, 71.4%]
+  gold_llm        45.7% [33.3%, 58.2%]
+
+  hybrid_reread: who answered
+    code      38 questions, 73.7% right
+    reread     8 questions, 62.5% right
+    cot       24 questions, 37.5% right
+    reading F1 on re-read questions: 78.4% before -> 84.6% after
+
+  paired differences (same questions)
+    hybrid_reread vs hybrid         +2.9% [-2.9%, +8.5%]  wins 3 / losses 1  (n=70)
+    hybrid vs cot                  +14.3% [+2.9%, +25.7%]  wins 14 / losses 4  (n=70)
+    hybrid_reread vs cot           +17.1% [+4.4%, +29.0%]  wins 17 / losses 5  (n=70)
+    extract_llm vs cot             -34.3% [-46.5%, -22.9%]  wins 0 / losses 24  (n=70)
+    gold_llm vs extract_code        +5.7% [-10.4%, +21.1%]  wins 16 / losses 12  (n=70)
+
+  cost (estimated prompt + reply tokens per question)
+    hybrid           1725 tokens, 1.46 requests/question, 0.33 correct per 1k tokens
+    hybrid_reread    1925 tokens, 1.80 requests/question, 0.31 correct per 1k tokens
+
+============================================================================================
+test (all)   (275 questions)
+============================================================================================
+  direct          23.3% [18.3%, 28.4%]
+  cot             44.4% [38.1%, 50.4%]
+  extract_llm      9.8% [ 6.3%, 13.5%]
+  extract_code    40.7% [35.1%, 46.5%]
+  hybrid          60.0% [53.9%, 65.6%]
+  hybrid_reread   62.5% [56.4%, 68.1%]
+  gold_llm        46.5% [40.4%, 53.1%]
+
+  hybrid_reread: who answered
+    code     142 questions, 78.9% right
+    reread    34 questions, 73.5% right
+    cot       99 questions, 35.4% right
+    reading F1 on re-read questions: 77.3% before -> 84.4% after
+
+  paired differences (same questions)
+    hybrid_reread vs hybrid         +2.5% [-0.4%, +5.5%]  wins 12 / losses 5  (n=275)
+    hybrid vs cot                  +15.6% [+9.7%, +21.9%]  wins 57 / losses 14  (n=275)
+    hybrid_reread vs cot           +18.2% [+11.7%, +24.8%]  wins 69 / losses 19  (n=275)
+    extract_llm vs cot             -34.5% [-40.9%, -28.2%]  wins 6 / losses 101  (n=275)
+    gold_llm vs extract_code        +5.8% [-1.8%, +13.5%]  wins 68 / losses 52  (n=275)
+
+  cost (estimated prompt + reply tokens per question)
+    hybrid           1825 tokens, 1.48 requests/question, 0.33 correct per 1k tokens
+    hybrid_reread    2002 tokens, 1.84 requests/question, 0.31 correct per 1k tokens
+
+
+============================================================================================
+No answer (abstention) per method: share of questions with no answer, scored wrong
+reread_code is out of the questions sent to re-read (where extract_code abstained)
+============================================================================================
+dev extract_code {'no match': 48, 'several matches': 9, 'parse failed': 2}
+dev reread_code {'no match': 37, 'several matches': 5, 'parse failed': 2}
+dev hybrid code abstained: 59 / 122
+dev hybrid_reread reached cot: 44 / 122
+familiar extract_code {'no match': 60, 'several matches': 9, 'parse failed': 3}
+familiar reread_code {'no match': 42, 'several matches': 8, 'parse failed': 3}
+familiar hybrid code abstained: 72 / 145
+familiar hybrid_reread reached cot: 53 / 145
+shape extract_code {'no match': 22, 'several matches': 6, 'parse failed': 1}
+shape reread_code {'no match': 17, 'several matches': 4, 'parse failed': 1}
+shape hybrid code abstained: 29 / 60
+shape hybrid_reread reached cot: 22 / 60
+setting extract_code {'several matches': 2, 'parse failed': 1, 'no match': 29}
+setting reread_code {'parse failed': 1, 'no match': 22, 'several matches': 1}
+setting hybrid code abstained: 32 / 70
+setting hybrid_reread reached cot: 24 / 70
+all test extract_code {'no match': 111, 'several matches': 17, 'parse failed': 5}
+all test reread_code {'no match': 81, 'several matches': 13, 'parse failed': 5}
+all test hybrid code abstained: 133 / 275
+all test hybrid_reread reached cot: 99 / 275
+
+method                      dev        familiar           shape         setting        all test
+direct             0.0% (0/122)    0.0% (0/145)     0.0% (0/60)     0.0% (0/70)    0.0% (0/275)
+cot                4.1% (5/122)    4.1% (6/145)     3.3% (2/60)     5.7% (4/70)   4.4% (12/275)
+extract_llm        0.0% (0/122)    0.0% (0/145)     1.7% (1/60)     0.0% (0/70)    0.4% (1/275)
+extract_code     48.4% (59/122)  49.7% (72/145)   48.3% (29/60)   45.7% (32/70) 48.4% (133/275)
+reread_code       74.6% (44/59)   73.6% (53/72)   75.9% (22/29)   75.0% (24/32)  74.4% (99/133)
+hybrid             0.8% (1/122)    1.4% (2/145)     1.7% (1/60)     2.9% (2/70)    1.8% (5/275)
+hybrid_reread      0.8% (1/122)    1.4% (2/145)     1.7% (1/60)     2.9% (2/70)    1.8% (5/275)
+gold_llm           0.0% (0/122)    0.0% (0/145)     0.0% (0/60)     0.0% (0/70)    0.0% (0/275)
+gold_cot         11.5% (14/122)               -               -               -               -

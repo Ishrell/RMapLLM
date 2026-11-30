@@ -30,6 +30,7 @@ LLAMA_BUILD = "b12445"          # same llama.cpp build as the laptop runs
 MODEL_PATH = ""                 # "" = use the .gguf found in the attached inputs
 MODEL_URL = ""                  # used only if no .gguf is attached and MODEL_PATH is empty
 MODEL_SHA256 = "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"  # laptop's Gemma 4 E4B Q4_0; "" to skip
+MODEL_BYTES = 5154941280        # size of that file, to tell a different file from an incomplete upload
 MODEL_NAME = "gemma-4-E4B-q4"   # label stored in every results row
 
 THINKING = True                 # False = thinking off, as in the main results
@@ -116,10 +117,13 @@ print("using", SERVER)
 (MD, "## 3. Get the model and check it is the expected file"),
 (CODE, """import glob, hashlib, os, urllib.request
 attached = glob.glob("/kaggle/input/**/*.gguf", recursive=True)
+for p in attached:
+    print("attached:", p, os.path.getsize(p), "bytes")
 if MODEL_PATH:
     MODEL = MODEL_PATH
 elif attached:
-    MODEL = attached[0]
+    same_size = [p for p in attached if os.path.getsize(p) == MODEL_BYTES]
+    MODEL = (same_size or attached)[0]
     if len(attached) > 1:
         print("several .gguf files attached; using", MODEL, "(set MODEL_PATH to choose)")
 else:
@@ -128,13 +132,21 @@ else:
     if not os.path.exists(MODEL):
         print("downloading model...")
         urllib.request.urlretrieve(MODEL_URL, MODEL)
-print(MODEL, round(os.path.getsize(MODEL) / 1e9, 2), "GB")
+size = os.path.getsize(MODEL)
+print(MODEL, size, "bytes")
+if MODEL_SHA256 and MODEL_BYTES and size != MODEL_BYTES:
+    why = ("smaller: the upload is probably incomplete, upload it again" if size < MODEL_BYTES
+           else "larger: this is a different file")
+    raise AssertionError(f"model is {size} bytes, expected {MODEL_BYTES} ({why}). "
+                         "Set MODEL_SHA256 = '' only if you accept different weights from the laptop runs.")
 if MODEL_SHA256:
     h = hashlib.sha256()
     with open(MODEL, "rb") as f:
         for block in iter(lambda: f.read(1 << 24), b""):
             h.update(block)
-    assert h.hexdigest() == MODEL_SHA256, f"model fingerprint differs: {h.hexdigest()} (set MODEL_SHA256 = '' to accept)"
+    assert h.hexdigest() == MODEL_SHA256, (f"model fingerprint differs: {h.hexdigest()}. Same size but different "
+        "content: a different release of the same quantization, or a damaged upload. "
+        "Set MODEL_SHA256 = '' only if you accept different weights from the laptop runs.")
     print("model fingerprint matches")
 """),
 (MD, "## 4. Start the server"),
@@ -170,6 +182,9 @@ if LIMIT:
     run += ["--limit", str(LIMIT)]
 start = time.time()
 subprocess.run(run, check=True)
+if "extract" in CONDITIONS.split(","):
+    # re-read: a second request only where code could not match the stored extract lists
+    subprocess.run([*run[:run.index("--conditions") + 1], "reread", *run[run.index("--conditions") + 2:]], check=True)
 print(f"finished in {(time.time() - start) / 3600:.2f} hours; results in /kaggle/working/RMapLLM/{OUT}")
 """),
 (MD, """## 6. Compare and stop
