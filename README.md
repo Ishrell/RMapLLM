@@ -12,26 +12,33 @@ The pipeline answers two questions:
 - **When the model fails, is it misreading or mismatching?** Reading is scored alone (code
   matches the model's own lists) and matching is scored alone (the model gets the true relationships).
 
-## Results so far (development set only)
+## Results
 
-Gemma 4 E4B, 4-bit, 122 dev questions, chance = 25%. The 275 test questions have not been run.
+Gemma 4 E4B, 4-bit, thinking off, chance = 25%. Prompts were tuned on the 122 dev questions,
+then frozen, and the 275 test questions were run once (28 Nov 2026).
 
-| Condition | Accuracy | 95% CI |
-|---|---|---|
-| Direct answer | 21.3% | 13.6–29.4 |
-| Step-by-step reasoning | 43.4% | 33.6–52.8 |
-| List relationships, then answer | 7.4% | 2.6–12.9 |
-| Model lists, code matches | 43.4% | 34.7–52.4 |
-| Hybrid: code matches if it finds one candidate, else step-by-step reasoning | 61.5% | 52.8–70.0 |
-| Pair characters first, then answer | 44.3% | 35.3–53.3 |
-| True relationships given, direct answer | 45.9% | 37.7–54.4 |
-| True relationships given, step-by-step reasoning | 70.5% | 62.6–78.2 |
+| Method | Dev (122) | Test (275) | 95% CI, test |
+|---|---|---|---|
+| Direct answer | 21.3% | 23.3% | 18.3–28.4 |
+| Step-by-step reasoning | 43.4% | 44.4% | 38.1–50.4 |
+| List relationships, then answer | 7.4% | 9.8% | 6.3–13.5 |
+| Model lists, code matches | 43.4% | 40.7% | 35.1–46.5 |
+| **Hybrid**: model lists, code matches; step-by-step reasoning if code finds no single match | 61.5% | **60.0%** | 53.9–65.6 |
+| **Hybrid + re-read**: as hybrid, but first the model re-reads its lists and code tries again | 68.0% | **62.5%** | 56.4–68.1 |
+| True relationships given, direct answer | 45.9% | 46.5% | 40.4–53.1 |
+| True relationships given, step-by-step reasoning | 70.5% | not run | |
 
-In short: listing hurts when the model does the matching and helps when code does. The model
-reads relationships fairly well but loses track of which character plays which role: when its
-character pairing is right it answers correctly 83% of the time, when wrong 15%. Full numbers
-are in `results_dev_final.txt` (main run) and `results_dev_round2.txt` (all conditions).
-The hybrid rule was chosen after seeing dev results and still needs confirming on the test splits.
+In short: listing relationships hurts when the model does the matching and helps when code does.
+The hybrid beats step-by-step reasoning on every test split, including graph shapes and settings
+never seen in dev (+15.6 points on all test questions, McNemar p < 0.001), at fewer tokens per
+question. The re-read step adds +2.5 points on test, which is not significant (p = 0.14); its
+larger dev gain was partly fitted to dev errors. The model reads relationships fairly well but
+loses track of which character plays which role: when its character pairing is right it answers
+correctly 83% of the time, when wrong 15%.
+
+Full numbers: `results_test_final.txt` (dev and every test split, abstentions, cost),
+`results_significance.txt` (paired tests), `results_dev_reread.txt`, `results_dev_final.txt` and
+`results_dev_round2.txt` (all dev conditions).
 
 **Full report:** [`docs/REPORT.md`](docs/REPORT.md) has the design, every result with figures,
 design decisions and their reasons, problems found during pilots, and a hand-off section for
@@ -76,11 +83,47 @@ Examples of servers:
 | OpenAI | `https://api.openai.com/v1` |
 | Google Gemini (OpenAI-compatible endpoint) | `https://generativelanguage.googleapis.com/v1beta/openai` |
 
+**3. The full pipeline (hybrid + re-read).** The re-read is a second request, sent only for
+questions where code could not match the model's lists, so it runs after `extract` is stored:
+
+```bash
+python -m relmap.evaluate run --model <name> --base-url <server>/v1 --split dev --conditions extract,cot
+python -m relmap.evaluate run --model <name> --base-url <server>/v1 --split dev --conditions reread
+python -m relmap.evaluate report results/<name>.jsonl          # shows hybrid and hybrid_reread
+python -m relmap.significance results/<name>.jsonl             # paired tests per split
+```
+
+The pipeline, per question:
+
+1. The model lists every relationship in all five stories (`extract`).
+2. Code tests which candidate's list has the same structure as the source's. If exactly one does, that is the answer.
+3. Otherwise the model is shown its own lists, told that at least one relationship is probably
+   wrong and how passive-style sentences encode direction, and writes corrected lists (`reread`).
+   Code matches again.
+4. If code still finds no single match, the step-by-step answer (`cot`) is used.
+
+`lists_cot` is an experimental alternative to step 3 (step-by-step reasoning over the model's own
+lists, worded like `gold_cot`); it was added after the test run and has only partial dev results.
+
 The Gemma results above used:
 
 ```bash
 llama-server -m gemma-4-E4B_q4_0-it.gguf --host 127.0.0.1 --port 8080 -ngl 99 -c 8192 --parallel 1 --reasoning off
 ```
+
+**Faster runs.** `--workers N` sends N requests at once. Start the server with matching slots
+(llama.cpp: `--parallel N -c <8192 x N>`). Results do not depend on completion order: the report
+sorts rows by question. Answering several requests together can change a few temperature-0
+answers, so compare models or settings that were run the same way.
+
+### Running on Kaggle
+
+`kaggle/rmapllm_kaggle.ipynb` runs the pipeline on a free Kaggle GPU: it uses the code and the
+`.gguf` model attached as a Kaggle dataset (cloning this repository only if no code is attached),
+installs the same llama.cpp build, checks the model file's size and fingerprint, starts the server
+with several slots, runs `check`, then `run`, then the re-read step. Upload it to Kaggle, set the accelerator to a T4 and turn
+internet on, edit the settings cell, and **Run All**. The notebook is generated by
+`kaggle/make_notebook.py`; edit that file and rerun it to change the notebook.
 
 ### Models that think before answering
 
@@ -120,6 +163,9 @@ All prompts share the same analogy rule and list of relationship types and end w
 | `gold_cot` | true relationships | step-by-step reasoning | model | matching with reasoning |
 | `direct_shuf`, `gold_llm_shuf` | as `direct` / `gold_llm`, candidates moved two places | nothing | model | position bias |
 | `hybrid` | derived in the report, no model calls | - | code, then model | `extract_code` if it finds one match, else `cot` |
+| `reread` → `reread_code` | stories and the model's own lists, only where code abstained | corrected lists | code | whether re-reading fixes reading errors |
+| `hybrid_reread` | derived in the report | - | code, code, then model | `extract_code`, else `reread_code`, else `cot` |
+| `lists_cot` → `hybrid_lists` | the model's own lists, only where code abstained | step-by-step reasoning | model | experimental; partial dev results only |
 
 ## Dataset
 
@@ -144,7 +190,22 @@ Use `dev` for any tuning. Run the test splits once, after prompts are frozen.
 
 **Human review.** `python -m relmap.review_sample` exports 40 questions to
 `data/review/review_sheet.csv` (no answers) and `data/review/review_key.csv` (answers). The key
-is in this repository, so annotators should be given only the sheet.
+is in this repository, so annotators should be given only the sheet. Annotators fill in their
+answer, a 1–5 naturalness score, whether more than one candidate fits, and notes. Compare the
+filled sheets (`.csv` or `.xlsx`) with each other and with the key:
+
+```bash
+python -m relmap.review_agreement Ann1=sheet1.csv Ann2=sheet2.xlsx --key data/review/review_key.csv
+```
+
+So far four LLM annotators (given the sheet without the key) chose the keyed answer in 159 of
+160 judgements (Fleiss' kappa 0.98); the one disagreement was an annotator error. Naturalness
+averaged 3.2–4.5 and fell with story size. Human annotation is in progress. See
+`results/review_agreement_ai.txt`.
+
+**Baselines without a model.** `python -m relmap.baselines` scores random guessing, a fixed
+letter, TF-IDF similarity (most and least similar) and closest word count. On dev: random 25.0%,
+TF-IDF most similar 0.0% (it always picks the look-alike), least similar 28.7%.
 
 ## Files
 
@@ -155,13 +216,22 @@ is in this repository, so annotators should be given only the sheet.
 | `relmap/realize.py` | graph to story text, and text back to graph |
 | `relmap/build.py` | builds questions and assigns splits |
 | `relmap/verify.py` | label checks, split-leak checks, TF-IDF baseline |
-| `relmap/evaluate.py` | prompts, model calls, scoring, `check`, `run`, `report`, `rescore` |
+| `relmap/evaluate.py` | prompts, model calls, scoring, `check`, `run`, `report`, `rescore`, `compare` |
 | `relmap/review_sample.py` | human-review export |
+| `relmap/review_agreement.py` | agreement between review sheets and with the key |
+| `relmap/baselines.py` | no-model baselines |
+| `relmap/significance.py` | McNemar and permutation tests between conditions, per split |
+| `relmap/dashboard.py` | live browser view of a results file during a run |
+| `paper/` | project-update paper (ACL LaTeX), figure script |
 | `data/questions.jsonl` | the dataset |
 | `results/gemma-4-E4B-q4.jsonl` | every Gemma reply with its score, one row per question and condition |
 | `results/gemma-4-E4B-q4.pilot1.jsonl` | an early pilot before fixes; not used in any number above |
-| `results_dev_final.txt`, `results_dev_round2.txt` | full report output |
+| `results_dev_final.txt`, `results_dev_round2.txt`, `results_dev_reread.txt` | full dev report output |
+| `results_test_final.txt`, `results_significance.txt` | dev and test results by split; paired tests |
+| `results/gemma-4-E4B-q4-thinking.jsonl`, `results_thinking_pilot_compare.txt` | thinking-on pilot (21 dev questions) |
+| `results/baselines_dev.json`, `results/review_agreement_ai.txt` | baseline numbers; LLM-annotator agreement |
 | `docs/REPORT.md`, `docs/figures/` | project report and hand-off notes |
+| `kaggle/rmapllm_kaggle.ipynb` | run the pipeline on a Kaggle GPU (generated by `kaggle/make_notebook.py`) |
 
 ## Reproducibility
 
@@ -175,8 +245,10 @@ is in this repository, so annotators should be given only the sheet.
 
 ## Limitations
 
-One model so far, one prompt wording per condition, templated rather than natural text, no
-human validation of labels yet, and test splits not yet run.
+One model so far, one prompt wording per condition, and templated rather than natural text.
+Labels are checked by code and by LLM annotators; human annotation is in progress. On test, only
+direct, cot, extract (with re-read) and gold were run; gold_cot and the other controls are dev only.
+The re-read prompt was written after looking at dev errors.
 
 ## Acknowledgement
 

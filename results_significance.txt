@@ -1,0 +1,27 @@
+Significance tests, paired on the same questions (Gemma 4 E4B, 2026-11-28)
+McNemar: exact two-sided test on questions only one method got right.
+Permutation: sign-flip of each paraphrase group's difference (twins kept together), 20000 draws.
+CI: 95% cluster bootstrap over paraphrase groups, 2000 resamples.
+
+split                comparison                  acc A  acc B   diff            95% CI A only B only  McNemar p   perm p
+------------------------------------------------------------------------------------------------------------------------
+dev                  hybrid vs cot               61.5%  43.4% +18.0%  [+10.1%, +26.5%]     27      5    0.00011  0.00015
+dev                  hybrid_reread vs cot        68.0%  43.4% +24.6%  [+16.0%, +33.9%]     35      5    1.4e-06    5e-05
+dev                  hybrid_reread vs hybrid     68.0%  61.5%  +6.6%   [+2.5%, +11.2%]      8      0     0.0078   0.0077
+
+test_familiar        hybrid vs cot               60.7%  45.5% +15.2%   [+7.1%, +23.0%]     29      7    0.00031  0.00035
+test_familiar        hybrid_reread vs cot        63.4%  45.5% +17.9%   [+8.9%, +27.0%]     37     11    0.00022   0.0002
+test_familiar        hybrid_reread vs hybrid     63.4%  60.7%  +2.8%    [-1.4%, +7.5%]      8      4       0.39     0.38
+
+test_heldout_shape   hybrid vs cot               61.7%  43.3% +18.3%   [+5.1%, +31.7%]     14      3      0.013    0.018
+test_heldout_shape   hybrid_reread vs cot        63.3%  43.3% +20.0%   [+6.7%, +33.3%]     15      3     0.0075    0.011
+test_heldout_shape   hybrid_reread vs hybrid     63.3%  61.7%  +1.7%    [+0.0%, +5.2%]      1      0          1        1
+
+test_heldout_domain  hybrid vs cot               57.1%  42.9% +14.3%   [+2.9%, +25.7%]     14      4      0.031    0.032
+test_heldout_domain  hybrid_reread vs cot        60.0%  42.9% +17.1%   [+4.4%, +29.0%]     17      5      0.017    0.016
+test_heldout_domain  hybrid_reread vs hybrid     60.0%  57.1%  +2.9%    [-2.9%, +8.5%]      3      1       0.62     0.62
+
+test (all)           hybrid vs cot               60.0%  44.4% +15.6%   [+9.7%, +21.9%]     57     14    2.7e-07    5e-05
+test (all)           hybrid_reread vs cot        62.5%  44.4% +18.2%  [+11.7%, +24.8%]     69     19    7.8e-08    5e-05
+test (all)           hybrid_reread vs hybrid     62.5%  60.0%  +2.5%    [-0.4%, +5.5%]     12      5       0.14     0.14
+

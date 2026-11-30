@@ -1,0 +1,37 @@
+40 items rated by all 4 annotators (Claude, GPT, Gemini, Astra)
+
+Answers
+  Claude     agrees with the key on 40/40 (100.0%)
+  GPT        agrees with the key on 39/40 (97.5%)
+  Gemini     agrees with the key on 40/40 (100.0%)
+  Astra      agrees with the key on 40/40 (100.0%)
+  Claude vs GPT: agreement 97.5%, Cohen's kappa 0.966
+  Claude vs Gemini: agreement 100.0%, Cohen's kappa 1.000
+  Claude vs Astra: agreement 100.0%, Cohen's kappa 1.000
+  GPT vs Gemini: agreement 97.5%, Cohen's kappa 0.966
+  GPT vs Astra: agreement 97.5%, Cohen's kappa 0.966
+  Gemini vs Astra: agreement 100.0%, Cohen's kappa 1.000
+  all 4 agree on 39/40 items; Fleiss' kappa 0.983
+
+Naturalness (1 = unnatural, 5 = natural)
+  Claude     mean 3.25   1:0  2:6  3:18  4:16  5:0
+  GPT        mean 3.45   1:0  2:1  3:20  4:19  5:0
+  Gemini     mean 4.50   1:0  2:0  3:3  4:14  5:23
+  Astra      mean 3.60   1:0  2:2  3:18  4:14  5:6
+  Claude vs GPT: exact 75.0%, within one point 100.0%, weighted kappa 0.697
+  Claude vs Gemini: exact 10.0%, within one point 65.0%, weighted kappa 0.204
+  Claude vs Astra: exact 60.0%, within one point 100.0%, weighted kappa 0.680
+  GPT vs Gemini: exact 15.0%, within one point 80.0%, weighted kappa 0.194
+  GPT vs Astra: exact 80.0%, within one point 100.0%, weighted kappa 0.792
+  Gemini vs Astra: exact 17.5%, within one point 82.5%, weighted kappa 0.270
+  Krippendorff's alpha (interval), all annotators: 0.323
+  mean naturalness by relationships per story: 2: 4.33 (n=9), 3: 4.05 (n=11), 4: 3.48 (n=10), 5: 2.98 (n=10)
+
+More than one candidate fits
+  Claude     flagged 0: none
+  GPT        flagged 1: q0297
+  Gemini     flagged 0: none
+  Astra      flagged 0: none
+
+Items where any annotator differs from the key
+  q0297 (test_heldout_domain, 4 rel.): key B; Claude B (true_match), GPT C (direction_flip), Gemini B (true_match), Astra B (true_match)

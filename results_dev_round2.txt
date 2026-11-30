@@ -1,16 +1,16 @@
 
 condition        n accuracy           95% CI no answer  cut off  words
-direct         122    21.3%   [13.6%, 29.4%]      0.0%     0.0%      2
-cot            122    43.4%   [33.6%, 52.8%]      4.1%     4.1%    846
+direct         122    21.3%   [13.7%, 29.4%]      0.0%     0.0%      2
+cot            122    43.4%   [33.6%, 53.4%]      4.1%     4.1%    846
 cot_brief      122    25.4%   [17.5%, 33.9%]      0.0%     0.0%    374
-restate        122    29.5%   [21.0%, 38.1%]      0.0%     0.0%    621
+restate        122    29.5%   [21.2%, 38.9%]      0.0%     0.0%    621
 extract_llm    122     7.4%    [2.6%, 12.9%]      0.0%     0.0%     68
-extract_compare  122    19.7%   [12.5%, 27.1%]      0.8%     0.8%    522
+extract_compare  122    19.7%   [12.9%, 27.1%]      0.8%     0.8%    522
 extract_code   122    43.4%   [34.7%, 52.4%]     48.4%     0.0%     68
 hybrid         122    61.5%   [52.8%, 70.0%]      0.8%     0.8%    430
 map_llm        122    44.3%   [35.3%, 53.3%]      5.7%     5.7%    823
 map_code       122    42.6%   [33.9%, 52.1%]     57.4%     5.7%    823
-gold_llm       122    45.9%   [37.7%, 54.4%]      0.0%     0.0%      2
+gold_llm       122    45.9%   [37.2%, 54.5%]      0.0%     0.0%      2
 gold_cot       122    70.5%   [62.6%, 78.2%]     11.5%    11.5%    826
 direct_shuf    122    23.8%   [16.3%, 31.5%]      0.0%     0.0%      2
 gold_llm_shuf  122    47.5%   [37.9%, 57.4%]      0.0%     0.0%      2
@@ -94,7 +94,7 @@ stability across reworded twins (same question, different wording):
   gold_llm_shuf same outcome on both wordings: 64%  (n=22 pairs)
 
 answer letters chosen / wrong answers by distractor type:
-  direct        {'A': 20, 'B': 27, 'C': 39, 'D': 36}  |  {'direction_flip': 32, 'lexical': 56, 'label_swap': 8}
+  direct        {'A': 20, 'B': 27, 'C': 39, 'D': 36}  |  {'label_swap': 8, 'lexical': 56, 'direction_flip': 32}
   cot           {'A': 30, 'B': 27, 'C': 37, 'D': 23, 'none': 5}  |  {'direction_flip': 21, 'lexical': 41, 'label_swap': 2}
   cot_brief     {'A': 31, 'B': 34, 'C': 28, 'D': 29}  |  {'lexical': 71, 'direction_flip': 19, 'label_swap': 1}
   restate       {'A': 29, 'B': 22, 'C': 36, 'D': 35}  |  {'lexical': 69, 'direction_flip': 17}
