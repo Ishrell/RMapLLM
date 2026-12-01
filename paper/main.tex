@@ -24,14 +24,14 @@
 
 \begin{abstract}
 Choosing the story that is analogous to a given story requires matching relational structure, not shared words.
-A common proposal is to have a language model first write out the relationships in each story and then choose.
-We test this on a new dataset of 397 four-choice questions generated from small directed relation graphs, where every distractor is one structural edit away from the source and one distractor copies the source's names and wording.
-We compare relationship listing against generic step-by-step reasoning and two other controls of similar length, and we split failures into reading errors and matching errors.
+We ask whether making that structure explicit helps: does a language model choose better when it is given the true relationships of each story as (head, TYPE, tail) triples instead of the text?
+We test this on a new dataset of 397 four-choice questions generated from small directed relation graphs, where every distractor is one structural edit away from the source and one distractor copies the source's names and wording; because every story comes from a known graph, its true relationships are exact.
 On the 122-question development split, no-model baselines score near or below chance (random 25.0\%, TF-IDF similarity 0\%).
-With Gemma~4 E4B, listing relationships before answering scores 7.4\%, 36.1 points below step-by-step reasoning (43.4\%).
-The listed relationships themselves are mostly correct (84.6\% F1), and code that matches the model's own lists scores 43.4\%; combining that code with step-by-step reasoning reaches 61.5\%.
-Explicit relationships help when code does the matching, but hurt when the model does.
-On the 275 held-out test questions the pattern holds: listing scores 9.8\% against 44.4\% for reasoning, and the hybrid scores 60.0\%.
+With Gemma~4 E4B, giving the true relationships raises accuracy from 21.3\% to 45.9\% when the model answers directly and from 43.4\% to 70.5\% with step-by-step reasoning; on the 275 held-out test questions the direct-answer gain holds (23.3\% to 46.5\%).
+Since true relationships are not available in practice, we also ask whether the model can supply them.
+Asked to list the relationships and then answer, it scores 7.4\% on dev and 9.8\% on test, far below step-by-step reasoning, although its lists are mostly correct (84.6\% F1).
+When code matches the model's own lists, with step-by-step reasoning as a fallback, accuracy reaches 61.5\% on dev and 60.0\% on test.
+Explicit relationships help; when the model must write them itself, the matching is best left to code.
 \end{abstract}
 
 \section{Introduction}
@@ -43,24 +43,21 @@ Finding analogies of this kind underlies explanation, teaching by example, case-
 It is also a direct test of whether a language model reasons over structure or over surface similarity.
 
 Large language models (LLMs) do well on several analogy benchmarks \citep{webb2023}, but their performance drops on variants unlikely to appear in training data \citep{lewis2024}, and they are weaker at fine-grained relational mapping than at judging overall similarity \citep{das2025}.
-A natural remedy, and the method our proposal set out to test, is to make the structure explicit: ask the model to list every relationship in every story as a (head, TYPE, tail) triple before it chooses.
-This step is attractive because it is interpretable and because the listed relationships can be checked.
+Structure-mapping accounts of analogy, and systems built on them \citep{falkenhainer1989}, operate on explicit relational descriptions rather than on text.
+Our main question is whether the same holds for a language model: \textbf{does it choose the analogous story better when it is given the true relationships of every story, as (head, TYPE, tail) triples, instead of the stories themselves?}
+Because every story in our dataset is generated from a known graph, these true relationships are exact, and we can compare the same questions shown as text and as relationships, answered directly or with step-by-step reasoning.
 
-Such prompts are usually evaluated against a direct answer.
-That comparison cannot tell whether a gain comes from the relational representation or simply from writing more before answering, which is known to help on its own \citep{wei2022}.
-It also reports a single accuracy, which cannot tell whether a model that fails has misread the relationships or failed to match them.
-
-We address both problems with two research questions.
-\textbf{Q3:} Is listing relationships better than generic reasoning of similar length?
+True relationships are an oracle: in real use nobody hands them to the model.
+We therefore ask two follow-up questions about producing them.
+\textbf{Q3:} Can the model write the relationships itself, and is listing them before answering better than generic reasoning of similar length?
+Such prompts are usually evaluated against a direct answer, which cannot tell whether a gain comes from the relational representation or simply from writing more, which helps on its own \citep{wei2022}; we compare listing with step-by-step reasoning, restating each story in the model's own words, and brief reasoning, all under the same output format and length cap.
 \textbf{Q1:} When the model fails, is it misreading the relationships or failing to match them?
-For Q3 we compare listing with step-by-step reasoning, restating each story in the model's own words, and brief reasoning, all under the same output format and length cap.
-For Q1 we score reading alone (code matches the model's own relationship lists) and matching alone (the model is given the true relationships).
-Because every story is generated from a known graph, every answer is provably correct and every listed relationship can be scored.
+We score reading alone (code matches the model's own relationship lists) and matching alone (the model is given the true relationships).
 
 \paragraph{Who would care.}
-If listing relationships does not help, practitioners who add ``extract the structure first'' steps to LLM pipelines are paying for a step that may hurt.
+If explicit relationships help, pipelines that extract structure before reasoning are worth building; the question is who should produce the structure and who should match it.
 If reading and matching fail for different reasons, the fix is different: better extraction prompts in one case, handing the matching to a symbolic component in the other.
-Our development results so far point to the second: the model reads relationships reasonably well, but loses track of which character plays which role.
+Our results point to the second: the model reads relationships reasonably well, but loses track of which character plays which role.
 
 \section{Related Work}
 
@@ -188,16 +185,16 @@ direct & stories & nothing & model & baseline prompt \\
 cot & stories & step-by-step reasoning & model & effect of extra reasoning \\
 cot\_brief & stories & reasoning in at most 150 words & model & reasoning at shorter length \\
 restate & stories & each story in its own words & model & re-reading without structure \\
-extract\_llm & stories & every relationship as (head, TYPE, tail) & model & \textbf{the proposed method} \\
+extract\_llm & stories & every relationship as (head, TYPE, tail) & model & model supplies the relationships (Q3) \\
 extract\_compare & stories & the lists, then a comparison & model & listing plus comparison \\
 extract\_code & stories & the same lists as extract\_llm & code & reading only (Q1) \\
-gold\_llm & true relationships & nothing & model & matching only (Q1) \\
-gold\_cot & true relationships & step-by-step reasoning & model & matching with reasoning \\
+gold\_llm & true relationships & nothing & model & \textbf{main question} vs direct; matching only (Q1) \\
+gold\_cot & true relationships & step-by-step reasoning & model & \textbf{main question} vs cot \\
 map\_llm / map\_code & stories & character pairings for each candidate & model / code & role binding \\
 hybrid & -- & -- (no new calls) & code, else model & extract\_code if it answers, else cot \\
 \bottomrule
 \end{tabular}
-\caption{Prompt conditions. Q3 compares extract\_llm with cot, restate and cot\_brief; Q1 compares extract\_code with gold\_llm. The gold conditions see the true relationships and are upper-bound references, not systems.}
+\caption{Prompt conditions. The main question compares gold\_llm with direct and gold\_cot with cot; Q3 compares extract\_llm with cot, restate and cot\_brief; Q1 compares extract\_code with gold\_llm. The gold conditions see the true relationships of all five stories in place of the text; they answer the main question but need an oracle, so they are not usable systems.}
 \label{tab:conditions}
 \end{table*}
 
@@ -238,7 +235,7 @@ The exception is the paragraph on test splits and Table~\ref{tab:test}, added on
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/baselines.pdf}
-\caption{Accuracy with 95\% bootstrap intervals on the dev split. Orange: baselines without a model; blue: Gemma~4 E4B prompts. The dashed line is chance (25\%). *Gold conditions are given the true relationships and are upper-bound references.}
+\caption{Accuracy with 95\% bootstrap intervals on the dev split. Orange: baselines without a model; blue: Gemma~4 E4B prompts. The dashed line is chance (25\%). *Gold conditions are given the true relationships instead of the stories (the main question).}
 \label{fig:results}
 \end{figure}
 
@@ -298,7 +295,13 @@ gold\_cot (true relations) & 70.5 & 62.6--78.2 \\
 \label{tab:main}
 \end{table}
 
-\paragraph{Q3: listing is not special; it hurts.}
+\paragraph{Main question: true relationships help.}
+Given the true relationships instead of the stories, the model's direct-answer accuracy rises from 21.3\% to 45.9\% ($+24.6$ points, 95\% CI $+14.6$ to $+34.7$; 39 questions right only with relationships, 9 only with stories; McNemar $p<0.001$).
+With step-by-step reasoning it rises from 43.4\% to 70.5\% ($+27.0$, $+15.8$ to $+38.5$; 44 versus 11; $p<0.001$), the highest accuracy of any condition.
+Reasoning matters as much as the representation: over the same true relationships, reasoning adds 24.6 points to a direct answer ($p<0.001$).
+
+\paragraph{Q3: the model cannot supply them by listing.}
+Without the oracle, asking the model to write the relationships itself and then answer does the opposite.
 Listing relationships and then answering scores 7.4\%, the only condition well below chance.
 It is 36.1 points below step-by-step reasoning (95\% CI $-46.3$ to $-26.2$; listing alone was right on 1 question, reasoning alone on 45), 22.1 points below restating ($-30.8$ to $-14.2$) and 18.0 below brief reasoning ($-26.3$ to $-10.2$).
 Length does not explain this: brief reasoning (374 words on average) and restating (621) both beat list-and-compare (522).
@@ -329,6 +332,8 @@ The re-read prompt was written after inspecting dev errors.
 \paragraph{Test splits (added Nov 28).}
 With the prompts frozen, we ran direct, cot, extract and gold\_llm once on all 275 test questions, and the re-read step on the 133 test questions where code abstained (Table~\ref{tab:test}).
 The dev findings hold.
+True relationships again raise direct-answer accuracy, from 23.3\% to 46.5\% ($+23.3$, $+16.4$ to $+30.4$; 83 versus 19; $p<0.001$); the gain is significant on the familiar ($p<0.001$) and held-out-shape ($p=0.012$) splits but not on the 70-question held-out-setting split ($+12.9$, $p=0.11$), where answering from the stories is unusually strong (32.9\%).
+gold\_cot, the best dev condition, was not run on test.
 Listing before answering is again far below reasoning (9.8\% versus 44.4\%; $-34.5$ points, $-40.9$ to $-28.2$; 6 questions right only after listing, 101 right only after reasoning).
 The hybrid scores 60.0\% (53.9--65.6), $+15.6$ points over reasoning ($+9.7$ to $+21.9$), and stays between 57\% and 62\% on every split, including unseen graph shapes and unseen settings.
 Reading only and matching only again differ little (40.7\% versus 46.5\%; $+5.8$, $-1.8$ to $+13.5$).
@@ -427,7 +432,7 @@ Update (Nov 28): the test splits have now been run for five conditions; gold\_co
 \begin{enumerate}
 \setlength\itemsep{0pt}
 \item \textbf{By Nov 30.} Team decisions: hybrid as the main pipeline; keep stories of up to 5 relationships or return to 2--3 as proposed. Add the two-step, neutral-name and re-read conditions and the embedding baseline on dev. Annotate the 40-question review sample (two annotators).
-\item \textbf{By Dec 4.} Full thinking-on dev run on a cloud GPU. Rerun cut-off replies with a higher cap. Freeze all prompts.
+\item \textbf{By Dec 4.} Run gold\_cot once on the test splits, so the main question is answered on test with reasoning as well as with a direct answer. Full thinking-on dev run on a cloud GPU. Rerun cut-off replies with a higher cap. Freeze all prompts.
 \item \textbf{By Dec 8.} Run the three test splits once with the frozen prompts, with Gemma and a second model family of similar size.
 \item \textbf{By Dec 12.} Error analysis, comparison with related work, final report.
 \end{enumerate}

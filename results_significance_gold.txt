@@ -1,0 +1,18 @@
+split                comparison                  acc A  acc B    diff             95% CI A only B only  McNemar p   perm p
+dev                  gold_llm vs direct          45.9%  21.3%  +24.6% [+14.6%, +34.7%]     39      9    1.5e-05    5e-05
+dev                  gold_cot vs cot             70.5%  43.4%  +27.0% [+15.8%, +38.5%]     44     11    8.7e-06    5e-05
+dev                  gold_cot vs gold_llm        70.5%  45.9%  +24.6% [+14.3%, +35.0%]     40     10    2.4e-05   0.0001
+dev                  hybrid vs gold_llm          61.5%  45.9%  +15.6% [+3.9%, +27.6%]     39     20      0.018    0.015
+
+test_familiar        gold_llm vs direct          51.7%  22.1%  +29.7% [+20.9%, +38.6%]     50      7    4.2e-09    5e-05
+test_familiar        hybrid vs gold_llm          60.7%  51.7%   +9.0% [-2.8%, +20.7%]     45     32       0.17     0.16
+
+test_heldout_shape   gold_llm vs direct          35.0%  15.0%  +20.0% [+5.0%, +34.5%]     16      4      0.012    0.027
+test_heldout_shape   hybrid vs gold_llm          61.7%  35.0%  +26.7% [+13.3%, +41.3%]     19      3    0.00086    0.001
+
+test_heldout_domain  gold_llm vs direct          45.7%  32.9%  +12.9% [-2.9%, +28.6%]     17      8       0.11     0.17
+test_heldout_domain  hybrid vs gold_llm          57.1%  45.7%  +11.4% [-2.8%, +25.8%]     17      9       0.17     0.17
+
+test (all)           gold_llm vs direct          46.5%  23.3%  +23.3% [+16.4%, +30.4%]     83     19      1e-10    5e-05
+test (all)           hybrid vs gold_llm          60.0%  46.5%  +13.5% [+5.7%, +20.9%]     81     44     0.0012  0.00075
+

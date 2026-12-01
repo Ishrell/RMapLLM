@@ -1,0 +1,71 @@
+40 items rated by all 5 annotators (Collin, Claude, GPT, Gemini, Astra)
+
+Answers
+  Collin     agrees with the key on 16/40 (40.0%)
+  Claude     agrees with the key on 40/40 (100.0%)
+  GPT        agrees with the key on 39/40 (97.5%)
+  Gemini     agrees with the key on 40/40 (100.0%)
+  Astra      agrees with the key on 40/40 (100.0%)
+  Collin vs Claude: agreement 40.0%, Cohen's kappa 0.193
+  Collin vs GPT: agreement 40.0%, Cohen's kappa 0.189
+  Collin vs Gemini: agreement 40.0%, Cohen's kappa 0.193
+  Collin vs Astra: agreement 40.0%, Cohen's kappa 0.193
+  Claude vs GPT: agreement 97.5%, Cohen's kappa 0.966
+  Claude vs Gemini: agreement 100.0%, Cohen's kappa 1.000
+  Claude vs Astra: agreement 100.0%, Cohen's kappa 1.000
+  GPT vs Gemini: agreement 97.5%, Cohen's kappa 0.966
+  GPT vs Astra: agreement 97.5%, Cohen's kappa 0.966
+  Gemini vs Astra: agreement 100.0%, Cohen's kappa 1.000
+  all 5 agree on 16/40 items; Fleiss' kappa 0.667
+
+Naturalness (1 = unnatural, 5 = natural)
+  Collin     mean 2.30   1:15  2:6  3:11  4:8  5:0
+  Claude     mean 3.25   1:0  2:6  3:18  4:16  5:0
+  GPT        mean 3.45   1:0  2:1  3:20  4:19  5:0
+  Gemini     mean 4.50   1:0  2:0  3:3  4:14  5:23
+  Astra      mean 3.60   1:0  2:2  3:18  4:14  5:6
+  Collin vs Claude: exact 35.0%, within one point 62.5%, weighted kappa 0.218
+  Collin vs GPT: exact 30.0%, within one point 52.5%, weighted kappa 0.077
+  Collin vs Gemini: exact 7.5%, within one point 35.0%, weighted kappa 0.045
+  Collin vs Astra: exact 22.5%, within one point 52.5%, weighted kappa 0.106
+  Claude vs GPT: exact 75.0%, within one point 100.0%, weighted kappa 0.697
+  Claude vs Gemini: exact 10.0%, within one point 65.0%, weighted kappa 0.204
+  Claude vs Astra: exact 60.0%, within one point 100.0%, weighted kappa 0.680
+  GPT vs Gemini: exact 15.0%, within one point 80.0%, weighted kappa 0.194
+  GPT vs Astra: exact 80.0%, within one point 100.0%, weighted kappa 0.792
+  Gemini vs Astra: exact 17.5%, within one point 82.5%, weighted kappa 0.270
+  Krippendorff's alpha (interval), all annotators: 0.118
+  mean naturalness by relationships per story: 2: 3.93 (n=9), 3: 3.85 (n=11), 4: 3.22 (n=10), 5: 2.68 (n=10)
+
+More than one candidate fits
+  Collin     flagged 9: q0010, q0145, q0268, q0193, q0285, q0067, q0045, q0221, q0272
+  Claude     flagged 0: none
+  GPT        flagged 1: q0297
+  Gemini     flagged 0: none
+  Astra      flagged 0: none
+
+Items where any annotator differs from the key
+  q0012 (dev, 2 rel.): key A; Collin B (label_swap), Claude A (true_match), GPT A (true_match), Gemini A (true_match), Astra A (true_match)
+  q0084 (dev, 5 rel.): key B; Collin D (direction_flip), Claude B (true_match), GPT B (true_match), Gemini B (true_match), Astra B (true_match)
+  q0159 (test_familiar, 3 rel.): key A; Collin B (direction_flip), Claude A (true_match), GPT A (true_match), Gemini A (true_match), Astra A (true_match)
+  q0294 (test_heldout_domain, 3 rel.): key B; Collin D (label_swap), Claude B (true_match), GPT B (true_match), Gemini B (true_match), Astra B (true_match)
+  q0297 (test_heldout_domain, 4 rel.): key B; Collin D (lexical), Claude B (true_match), GPT C (direction_flip), Gemini B (true_match), Astra B (true_match)
+  q0243 (test_heldout_shape, 4 rel.): key D; Collin A (label_swap), Claude D (true_match), GPT D (true_match), Gemini D (true_match), Astra D (true_match)
+  q0169 (test_familiar, 4 rel.): key D; Collin C (label_swap), Claude D (true_match), GPT D (true_match), Gemini D (true_match), Astra D (true_match)
+  q0191 (test_familiar, 5 rel.): key B; Collin D (label_swap), Claude B (true_match), GPT B (true_match), Gemini B (true_match), Astra B (true_match)
+  q0310 (test_heldout_domain, 5 rel.): key D; Collin C (label_swap), Claude D (true_match), GPT D (true_match), Gemini D (true_match), Astra D (true_match)
+  q0268 (test_heldout_domain, 2 rel.): key D; Collin A (direction_flip), Claude D (true_match), GPT D (true_match), Gemini D (true_match), Astra D (true_match)
+  q0102 (test_familiar, 2 rel.): key C; Collin D (direction_flip), Claude C (true_match), GPT C (true_match), Gemini C (true_match), Astra C (true_match)
+  q0048 (dev, 3 rel.): key B; Collin A (label_swap), Claude B (true_match), GPT B (true_match), Gemini B (true_match), Astra B (true_match)
+  q0193 (test_familiar, 5 rel.): key A; Collin D (label_swap), Claude A (true_match), GPT A (true_match), Gemini A (true_match), Astra A (true_match)
+  q0094 (dev, 5 rel.): key D; Collin C (direction_flip), Claude D (true_match), GPT D (true_match), Gemini D (true_match), Astra D (true_match)
+  q0209 (test_familiar, 5 rel.): key D; Collin C (direction_flip), Claude D (true_match), GPT D (true_match), Gemini D (true_match), Astra D (true_match)
+  q0067 (dev, 4 rel.): key C; Collin A (lexical), Claude C (true_match), GPT C (true_match), Gemini C (true_match), Astra C (true_match)
+  q0283 (test_heldout_domain, 3 rel.): key C; Collin B (label_swap), Claude C (true_match), GPT C (true_match), Gemini C (true_match), Astra C (true_match)
+  q0045 (dev, 3 rel.): key C; Collin A (direction_flip), Claude C (true_match), GPT C (true_match), Gemini C (true_match), Astra C (true_match)
+  q0032 (dev, 3 rel.): key D; Collin A (label_swap), Claude D (true_match), GPT D (true_match), Gemini D (true_match), Astra D (true_match)
+  q0247 (test_heldout_shape, 4 rel.): key D; Collin A (label_swap), Claude D (true_match), GPT D (true_match), Gemini D (true_match), Astra D (true_match)
+  q0221 (test_heldout_shape, 3 rel.): key B; Collin A (direction_flip), Claude B (true_match), GPT B (true_match), Gemini B (true_match), Astra B (true_match)
+  q0222 (test_heldout_shape, 3 rel.): key C; Collin A (label_swap), Claude C (true_match), GPT C (true_match), Gemini C (true_match), Astra C (true_match)
+  q0272 (test_heldout_domain, 2 rel.): key D; Collin C (label_swap), Claude D (true_match), GPT D (true_match), Gemini D (true_match), Astra D (true_match)
+  q0077 (dev, 5 rel.): key A; Collin B (direction_flip), Claude A (true_match), GPT A (true_match), Gemini A (true_match), Astra A (true_match)
