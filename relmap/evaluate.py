@@ -256,21 +256,68 @@ def parse_letter(text):
 
 
 HEADING = re.compile(r"\W*(?:(source)(?:\s+story)?|(?:candidate\s+)?([A-D]))\b(?!\s*,)", re.I)
-TRIPLE = re.compile(r"[(\[]\s*['\"]?(\w+)['\"]?\s*,\s*['\"]?(\w+)['\"]?\s*,\s*['\"]?(\w+)['\"]?\s*[)\]]")
+# "So B:", "Corrected B:": the model rewrites the list of the story it is on (seen in Qwen3).
+REOPEN = re.compile(r"\W*(?:so|corrected|revised|updated|final)\W+(?:(source)(?:\s+story)?|(?:candidate\s+)?([A-D]))"
+                    r"\W*(?:story|relationships|list)?\s*:", re.I)
+# "So:", "So, the actual relationships in the source are:", "So relationships in A:" — a line of its own that
+# introduces a rewritten list for the story being read.
+RESTART = re.compile(r"\W*(?:so|therefore|corrected|revised)\b[^()\[\]]*:\W*$", re.I)
+# One slot of a triple: a name, optionally quoted, optionally possessive ("Jonah's designs" -> Jonah).
+_SLOT = r"['\"]?(\w+)(?:['’]s\b[^,()\[\]]*)?['\"]?"
+# "(head, TYPE, tail)", also "[...]" and with a type label in front: "(AUTHORITY: Ines, EVALUATE, Leo)".
+TRIPLE = re.compile(rf"[(\[]\s*(?:[A-Z]+\s*:\s*)?{_SLOT}\s*,\s*{_SLOT}\s*,\s*{_SLOT}\s*[)\]]")
+# Arrows that join a triple to its rewrite on one line: "(Ned, OBEYS, Flint) → (Flint, AUTHORITY, Ned)".
+LINE_ARROW = re.compile(r"→|⟶|⇒|=>|-+>|\$?\\(?:rightarrow|Rightarrow|to)\$?")
+
+
+def read_triples(line):
+    """The triples on one list line, as [head, TYPE, tail].
+
+    Several triples separated by commas or semicolons are all kept. Triples joined by an arrow are
+    the model rewriting its own reading, so only the part after the last arrow that holds a triple
+    counts. A type written first, "(PROTECT, Kofi, Lila)", is moved to the middle. A name written in
+    capitals, "(CHIARA, AUTHORITY, Greta)", is written as the story writes names: "Chiara"."""
+    parts = [p for p in LINE_ARROW.split(line) if TRIPLE.search(p)]
+    name = lambda n: n.capitalize() if n.isupper() and len(n) > 1 else n
+    out = []
+    for h, r, t in TRIPLE.findall(parts[-1]) if parts else []:
+        if r.upper() not in RELATIONS and h.upper() in RELATIONS:
+            h, r = r, h
+        out.append([name(h), r.upper(), name(t)])
+    return out
 
 
 def parse_extraction(text):
-    """Read '(head, TYPE, tail)' lines grouped under Source / A / B / C / D headings."""
-    stories = {k: [] for k in ("source", *LETTERS)}
-    current = None
+    """Read '(head, TYPE, tail)' lines grouped under Source / A / B / C / D headings.
+
+    A heading that goes back to a story already listed ("Source has two PROTECT relationships",
+    or the comparison after the lists) is the model comparing, not listing: lines are skipped from
+    there until a heading for a story not yet reached. A line such as "So B:" or "So, the actual
+    relationships are:" starts the current story's list again (the model corrected it)."""
+    keys = ("source", *LETTERS)
+    rank = {k: i for i, k in enumerate(keys)}
+    stories = {k: [] for k in keys}
+    current, furthest, restart = None, -1, False
     for line in text.splitlines():
         if re.match(r"\W*Answer", line):
             break
-        m = HEADING.match(line)
+        m = REOPEN.match(line) or HEADING.match(line)
         if m:
-            current = "source" if m.group(1) else m.group(2).upper()
+            key = "source" if m.group(1) else m.group(2).upper()
+            restart = False
+            if rank[key] < furthest and stories[key]:
+                current = None           # comparing: skip until a story not yet reached
+                continue
+            restart = key == current and m.re is REOPEN
+            current, furthest = key, max(furthest, rank[key])
+        elif current and RESTART.match(line):
+            restart = True               # cleared only if a rewritten list really follows
+            continue
         if current:
-            stories[current] += [[h, r.upper(), t] for h, r, t in TRIPLE.findall(line)]
+            found = read_triples(line)
+            if found and restart:
+                stories[current], restart = [], False
+            stories[current] += found
     return stories if stories["source"] else None
 
 
